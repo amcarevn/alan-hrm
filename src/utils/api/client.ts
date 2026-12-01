@@ -79,12 +79,28 @@ managementApi.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${data.access}`;
         return managementApi(originalRequest);
         
-      } catch (refreshError) {
-        // Refresh failed → Clear tokens and let ProtectedRoute handle redirect
+      } catch (refreshError: any) {
         console.error('❌ Token refresh failed:', refreshError);
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        // Don't redirect here, let ProtectedRoute handle it
+
+        // Phiên đăng nhập giữ tối đa 10 ngày (backend AUTH_SESSION_DAYS). Hết hạn
+        // thì backend trả 401 cho cả refresh → về trang đăng nhập NGAY. Trước đây
+        // chỉ xoá token rồi "để ProtectedRoute xử lý", nhưng ProtectedRoute đọc
+        // state React set 1 lần lúc vào trang nên UI vẫn như đang đăng nhập, chỉ
+        // báo lỗi khi bấm thao tác. Lỗi mạng / timeout (không có response) thì
+        // KHÔNG xoá token, tránh đăng xuất oan vì mất mạng thoáng qua.
+        const refreshStatus = refreshError?.response?.status;
+        // Chỉ áp cho request ĐÃ gắn token (người đang đăng nhập) — trang công khai
+        // (form ứng viên, quên mật khẩu…) gặp 401 thì giữ nguyên như cũ.
+        const coPhien = Boolean(originalRequest.headers?.Authorization);
+        const phienHetHan =
+          !localStorage.getItem('refreshToken') || refreshStatus === 401 || refreshStatus === 403;
+        if (coPhien && phienHetHan) {
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('refreshToken');
+          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
+        }
         return Promise.reject(refreshError);
       }
     }

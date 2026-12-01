@@ -148,13 +148,19 @@ export default function Login() {
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
           {/* Username */}
           <div>
-             <label className="block text-sm font-semibold text-primary-100 mb-2 px-1">
+             <label htmlFor="login-username" className="block text-sm font-semibold text-primary-100 mb-2 px-1">
               Tên đăng nhập
             </label>
+            {/* id/name + autoComplete chuẩn để trình duyệt / điện thoại nhận ra form
+                đăng nhập, đề nghị lưu mật khẩu và tự điền lần sau. */}
             <input
+              id="login-username"
+              name="username"
               type="text"
               placeholder="Nhập tên đăng nhập"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               className={`block w-full px-4 py-3 bg-white border rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-primary-400 transition-all duration-300 ${
                 fieldErrors.username
                   ? 'border-red-300/60 bg-red-500/10'
@@ -170,11 +176,13 @@ export default function Login() {
 
           {/* Mật khẩu */}
           <div>
-            <label className="block text-sm font-semibold text-primary-100 mb-2 px-1">
+            <label htmlFor="login-password" className="block text-sm font-semibold text-primary-100 mb-2 px-1">
               Mật khẩu
             </label>
             <div className="relative">
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Nhập mật khẩu"
                 autoComplete="current-password"
