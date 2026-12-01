@@ -1,7 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi" translate="no">
   <head>
     <meta charset="UTF-8" />
+    <!-- Chặn Chrome/Google Dịch tự dịch trang: lang="en" mà nội dung tiếng Việt → Chrome dịch ngầm, bọc chữ vào thẻ
+         <font>, React cập nhật danh sách (VD vừa duyệt / xoá) lỗi removeChild → trắng toàn trang. Giống TA 57bc5e5 / SK #130. -->
+    <meta name="google" content="notranslate" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Temporarily disabled CSP for WebSocket testing -->
