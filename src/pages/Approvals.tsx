@@ -2717,30 +2717,45 @@ const Approvals: React.FC = () => {
                                           {(() => {
                                             const empId = firstItem?.employee_id || (typeof firstItem?.employee === 'object' ? firstItem?.employee?.id : firstItem?.employee);
 
+                                            const allItemsOf = (type: string): any[] => {
+                                              if (type === 'EXPLANATION') return [...attendanceExplanations, ...approvedExplanations, ...rejectedExplanations];
+                                              if (type === 'LEAVE') return [...pendingLeaveRequests, ...approvedLeaveRequests];
+                                              if (type === 'ONLINE_WORK') return [...pendingOnlineWorkRequests, ...approvedOnlineWorkRequests, ...rejectedOnlineWorkRequests];
+                                              if (type === 'REGISTRATION') return [...pendingRegistrations, ...approvedRegistrations, ...pendingOvertimeRequests, ...approvedOvertimeRequests];
+                                              return [];
+                                            };
+                                            const isThisEmp = (i: any) => (i.employee_id || (typeof i.employee === 'object' ? i.employee?.id : i.employee)) === empId;
+
+                                            // Số đã dùng do backend tính, mỗi loại đọc đúng trường của nó:
+                                            // nghỉ phép = leave_used (số NGÀY phép đã duyệt, nửa ngày = 0.5), online = online_work_used.
+                                            // KHÔNG đọc quota_used cho nghỉ phép: đơn nghỉ phép cũng là event giải trình nên backend
+                                            // gắn kèm quota_used = số lần GIẢI TRÌNH đã duyệt → trước đây hiện nhầm kiểu "Nghỉ phép tháng 2/1".
+                                            const USED_FIELD: Record<string, string> = { EXPLANATION: 'quota_used', LEAVE: 'leave_used', ONLINE_WORK: 'online_work_used' };
                                             const getMonthlyQuota = (type: string) => {
-                                              const getAllTypedItems = () => {
-                                                if (type === 'EXPLANATION') return [...attendanceExplanations, ...approvedExplanations, ...rejectedExplanations];
-                                                if (type === 'LEAVE') return [...pendingLeaveRequests, ...approvedLeaveRequests];
-                                                if (type === 'ONLINE_WORK') return [...pendingOnlineWorkRequests, ...approvedOnlineWorkRequests, ...rejectedOnlineWorkRequests];
-                                                if (type === 'REGISTRATION') return [...pendingRegistrations, ...approvedRegistrations, ...pendingOvertimeRequests, ...approvedOvertimeRequests];
-                                                return [];
-                                              };
-
-                                              const allOfThisType = getAllTypedItems().filter(i => {
-                                                const iEmpId = i.employee_id || (typeof i.employee === 'object' ? i.employee?.id : i.employee);
-                                                return iEmpId === empId;
-                                              });
-
+                                              const allOfThisType = allItemsOf(type).filter(isThisEmp);
+                                              const usedField = USED_FIELD[type];
+                                              // Số giải trình đã dùng còn đọc được từ đơn nghỉ phép của NV (cùng là event giải trình nên
+                                              // cũng mang quota_used) → NV chỉ có đơn nghỉ phép đang chờ vẫn hiện đúng, không ra 0.
+                                              const carriers = type === 'EXPLANATION' ? [...allOfThisType, ...allItemsOf('LEAVE').filter(isThisEmp)] : allOfThisType;
+                                              const itemWithQuota = usedField ? carriers.find(i => i[usedField] !== undefined && i[usedField] !== null) : undefined;
+                                              if (itemWithQuota) return Number(itemWithQuota[usedField]);
                                               if (allOfThisType.length === 0) return null;
-                                              const itemWithQuota = allOfThisType.find(i => i.quota_used !== undefined);
-                                              if (itemWithQuota && itemWithQuota.quota_used !== undefined) return itemWithQuota.quota_used;
                                               return allOfThisType.filter(i => (i.status === 'APPROVED' || i.hr_approved === true)).length;
                                             };
 
+                                            // Mức tối đa lấy từ backend (CompanyConfig, HR chỉnh được) — không ghi cứng số ở web.
+                                            // Ưu tiên đơn của chính nhân viên này, không có thì lấy từ đơn bất kỳ (mức chung toàn công ty).
+                                            const maxOf = (field: string): number | null => {
+                                              const all = [...allItemsOf('EXPLANATION'), ...allItemsOf('LEAVE'), ...allItemsOf('ONLINE_WORK')];
+                                              const has = (i: any) => i[field] !== undefined && i[field] !== null;
+                                              const item = all.find(i => isThisEmp(i) && has(i)) || all.find(has);
+                                              return item ? Number(item[field]) : null;
+                                            };
+
                                             const quotas = [
-                                              { id: 'exp', label: 'Giải trình', value: getMonthlyQuota('EXPLANATION'), max: 3, color: 'amber', bg: 'bg-amber-50/70', text: 'text-amber-700', border: 'border-amber-200' },
-                                              { id: 'leave', label: 'Nghỉ phép tháng', value: getMonthlyQuota('LEAVE'), max: 1, color: 'primary', bg: 'bg-primary-50/70', text: 'text-primary-700', border: 'border-primary-200' },
-                                              { id: 'online', label: 'Làm việc online', value: getMonthlyQuota('ONLINE_WORK'), max: 3, color: 'emerald', bg: 'bg-emerald-50/70', text: 'text-emerald-700', border: 'border-emerald-200' },
+                                              { id: 'exp', label: 'Giải trình', value: getMonthlyQuota('EXPLANATION'), max: maxOf('max_explanation_quota'), color: 'amber', bg: 'bg-amber-50/70', text: 'text-amber-700', border: 'border-amber-200' },
+                                              { id: 'leave', label: 'Nghỉ phép tháng', value: getMonthlyQuota('LEAVE'), max: maxOf('max_leave_quota'), color: 'primary', bg: 'bg-primary-50/70', text: 'text-primary-700', border: 'border-primary-200' },
+                                              { id: 'online', label: 'Làm việc online', value: getMonthlyQuota('ONLINE_WORK'), max: maxOf('max_online_quota'), color: 'emerald', bg: 'bg-emerald-50/70', text: 'text-emerald-700', border: 'border-emerald-200' },
                                               { id: 'reg', label: 'Đăng ký', value: getMonthlyQuota('REGISTRATION'), max: null, color: 'primary', bg: 'bg-primary-50/70', text: 'text-primary-700', border: 'border-primary-200' },
                                             ];
 
