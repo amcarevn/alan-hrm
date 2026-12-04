@@ -307,7 +307,7 @@ export default function PasswordReset() {
             <p className="mt-4 text-gray-600">Đang tải danh sách nhân viên...</p>
           </div>
         ) : filteredEmployees.length === 0 ? (
-          <div className="border border-gray-100 rounded-2xl overflow-hidden">
+          <div className="border border-gray-100 rounded-2xl overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
@@ -334,7 +334,7 @@ export default function PasswordReset() {
             </table>
           </div>
         ) : (
-          <div className="border border-gray-100 rounded-2xl overflow-hidden">
+          <div className="border border-gray-100 rounded-2xl overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>

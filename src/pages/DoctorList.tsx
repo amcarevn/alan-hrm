@@ -304,7 +304,7 @@ export default function DoctorList() {
             <p className="mt-4 text-gray-600">Đang tải dữ liệu...</p>
           </div>
         ) : doctors.length === 0 ? (
-          <div className="border border-gray-100 rounded-2xl overflow-hidden">
+          <div className="border border-gray-100 rounded-2xl overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>

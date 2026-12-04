@@ -1251,12 +1251,13 @@ const EmployeeList: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
           <div>
             <h2 className="text-sm font-bold text-gray-900">Danh sách nhân viên</h2>
             <p className="text-gray-500 text-sm">Tổng số: {totalCount} nhân viên</p>
           </div>
-            <div className="flex space-x-2">
+            {/* Màn nhỏ: các nút xuống dòng thay vì tràn ra ngoài (không bấm được "Thêm nhân viên") */}
+            <div className="flex flex-wrap gap-2">
               <button
                   className={`px-4 py-2 rounded-xl transition-colors flex items-center ${
                     isSendingEmails || emailCooldownRemaining > 0
@@ -1358,7 +1359,7 @@ const EmployeeList: React.FC = () => {
             </button>
           </div>
         ) : employees.length === 0 ? (
-          <div className="border border-gray-100 rounded-2xl overflow-hidden">
+          <div className="border border-gray-100 rounded-2xl overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
@@ -1402,7 +1403,7 @@ const EmployeeList: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="border border-gray-100 rounded-2xl overflow-hidden">
+            <div className="border border-gray-100 rounded-2xl overflow-x-auto">
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
