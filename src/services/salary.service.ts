@@ -28,6 +28,8 @@ export interface SalaryRecord {
   ho_va_ten: string;
   phap_nhan_con?: string | null;
   phong_ban: string | null;
+  /** Tên quản lý trực tiếp hiện tại; "" khi không có quản lý */
+  quan_ly?: string;
   vi_tri: string | null;
   luong_co_ban: number;
   phu_cap: number;

@@ -3837,6 +3837,8 @@ const PAYROLL_EXCEL_COLUMNS = [
       { header: 'Mã NV', key: 'ma_nv', width: 14 },
       { header: 'Họ và tên', key: 'ho_va_ten', width: 24 },
       { header: 'Phòng ban', key: 'phong_ban', width: 18 },
+      // Quản lý trực tiếp hiện tại (BE gắn vào từng dòng) — HCNS lọc file theo quản lý
+      { header: 'Quản lý', key: 'quan_ly', width: 24 },
       { header: 'Pháp nhân con', key: 'phap_nhan_con', width: 22 },
       { header: 'Loại hợp đồng', key: 'loai_hop_dong', width: 26 },
       { header: 'Trạng thái HĐ', key: 'trang_thai_hop_dong', width: 14 },
@@ -4022,6 +4024,7 @@ const buildPayrollDetailRows = (
         ma_nv: record.ma_nv,
         ho_va_ten: record.ho_va_ten,
         phong_ban: record.phong_ban ?? '',
+        quan_ly: record.quan_ly ?? '',
         phap_nhan_con: record.phap_nhan_con ?? '',
         loai_hop_dong: contractInfo.loai,
         trang_thai_hop_dong: contractInfo.trangThai,
@@ -4594,6 +4597,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
           ma_nv: record.ma_nv,
           ho_va_ten: record.ho_va_ten,
           phong_ban: record.phong_ban ?? '',
+          quan_ly: record.quan_ly ?? '',
           phap_nhan_con: record.phap_nhan_con ?? '',
           loai_hop_dong: contractInfo.loai,
           trang_thai_hop_dong: contractInfo.trangThai,
@@ -4768,6 +4772,13 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
         cell.font = { bold: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } };
       });
+
+      // Mở file là có sẵn nút lọc ở hàng tiêu đề (lọc theo Quản lý, Phòng ban…);
+      // không phủ dòng TỔNG CỘNG để lọc xong dòng tổng không bị ẩn/lẫn vào dữ liệu.
+      ws.autoFilter = {
+        from: { row: 2, column: 1 },
+        to: { row: Math.max(2, totalRow.number - 1), column: columnKeys.length },
+      };
 
       const monthText = String(selectedMonth).padStart(2, '0');
       const fileName = `bang_luong_chi_tiet_${selectedYear}_${monthText}.xlsx`;
@@ -5984,6 +5995,9 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
                           Phòng ban
                         </th>
                         <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Quản lý
+                        </th>
+                        <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                           Pháp nhân con
                         </th>
                         <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -6040,6 +6054,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
                             <p className="text-xs text-gray-500 font-mono">{record.ma_nv}</p>
                           </td>
                           <td className="px-3 py-3 text-gray-600">{record.phong_ban ?? '—'}</td>
+                          <td className="px-3 py-3 text-gray-600">{record.quan_ly || '—'}</td>
                           <td className="px-3 py-3 text-gray-600">{record.phap_nhan_con ?? '—'}</td>
                           <td className="px-3 py-3 text-right text-gray-700">{formatCurrency(record.luong_co_ban)}</td>
                           <td className="px-3 py-3 text-right text-gray-700">{formatCurrency(record.phu_cap)}</td>
@@ -6899,6 +6914,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase sticky left-0 z-20 bg-gray-50 min-w-[120px]">Mã NV</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase sticky left-[120px] z-20 bg-gray-50 min-w-[220px]">Họ tên</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase sticky left-[340px] z-20 bg-gray-50 min-w-[180px]">Phòng ban</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase min-w-[180px]">Quản lý</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Pháp nhân con</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase min-w-[200px]">Loại hợp đồng</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Trạng thái HĐ</th>
@@ -6950,6 +6966,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
                       <td className={`px-3 py-2 font-mono text-gray-700 sticky left-0 z-10 group-hover:!bg-indigo-100 min-w-[120px] ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-100'}`}>{row.ma_nv}</td>
                       <td className={`px-3 py-2 text-gray-900 sticky left-[120px] z-10 group-hover:!bg-indigo-100 min-w-[220px] ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-100'}`}>{row.ho_va_ten}</td>
                       <td className={`px-3 py-2 text-gray-700 sticky left-[340px] z-10 group-hover:!bg-indigo-100 min-w-[180px] ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-100'}`}>{row.phong_ban || '—'}</td>
+                      <td className="px-3 py-2 text-gray-700">{row.quan_ly || '—'}</td>
                       <td className="px-3 py-2 text-gray-700">{row.phap_nhan_con || '—'}</td>
                       <td className="px-3 py-2 text-gray-700">{row.loai_hop_dong || '—'}</td>
                       <td className="px-3 py-2 text-gray-700">{row.trang_thai_hop_dong || '—'}</td>
