@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { SelectBox, SelectOption } from '@/components/LandingLayout/SelectBox';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { toApiDate } from '../utils/dateUtils';
+import { apiErrorMessage } from '../services/employeeChange.service';
 
 const genderOptions: SelectOption<'M' | 'F' | 'O'>[] = [
   { value: 'M', label: 'Nam' },
@@ -223,7 +224,9 @@ const EmployeeCreate: React.FC = () => {
     } catch (err: any) {
       console.error('Failed to create employee:', err);
       setError(
-        err.response?.data?.message || err.message || 'Lỗi khi tạo nhân viên'
+        err.response?.data?.message
+        || (err.response?.status === 400 ? apiErrorMessage(err, '') : '')
+        || err.message || 'Lỗi khi tạo nhân viên'
       );
     } finally {
       setLoading(false);
