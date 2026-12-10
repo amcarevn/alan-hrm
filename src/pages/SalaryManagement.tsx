@@ -27,7 +27,7 @@ import { employeesAPI } from '../utils/api';
 import type { EmployeeSalaryConfig, EmployeeSalaryConfigPayload,
   MonthlyAllowance, AllowanceToggleKey } from '../services/salary.service';
 import type { Department, Employee } from '../utils/api';
-import { salaryService, SalaryFormulaUpdateData, SalaryRecord, PenaltyRecord, CommissionRecord, type BulkSalaryConfigRecord, type PayslipEmailBatchStatus, type DepartmentPayslipRecipientsResponse, type CompanyPayslipRecipientsResponse, type SalaryFinalizeState } from '../services/salary.service';
+import { salaryService, SalaryFormulaUpdateData, SalaryRecord, PenaltyRecord, CommissionRecord, type BulkSalaryConfigRecord, type PayslipEmailBatchStatus, type DepartmentPayslipRecipientsResponse, type CompanyPayslipRecipientsResponse, type SalaryFinalizeState, type MissingSnapshotEmployee } from '../services/salary.service';
 import { SelectBox } from '../components/LandingLayout/SelectBox';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useAuth } from '../contexts/AuthContext';
@@ -112,6 +112,15 @@ const PayslipFinalizeNotice: React.FC<{
             <strong>{state.changed_count}</strong> nhân viên đang cho ra số khác bản đã chốt — có
             người đã sửa cấu hình lương hoặc chốt lại công. Phải chốt lại thì email mới khớp.
           </div>
+          {(state.missing_employees?.length ?? 0) > 0 && (
+            <div className="mt-2">
+              <div className="font-medium">
+                Trong đó {state.missing_employees!.length} người không có trong bản chốt (sẽ không nhận
+                được phiếu lương nếu không chốt lại):
+              </div>
+              <MissingSnapshotList items={state.missing_employees!} />
+            </div>
+          )}
           <label className="mt-2 flex items-start gap-2 cursor-pointer">
             <input
               type="checkbox"
@@ -128,6 +137,20 @@ const PayslipFinalizeNotice: React.FC<{
     </div>
   );
 };
+
+/** Danh sách người thuộc kỳ lương nhưng không có trong bản chốt. */
+const MissingSnapshotList: React.FC<{ items: MissingSnapshotEmployee[] }> = ({ items }) => (
+  <ul className="mt-1 list-disc pl-5 space-y-0.5">
+    {items.map((item) => (
+      <li key={item.employee_id}>
+        <span className="font-medium">{item.employee_code}</span> {item.ho_va_ten}
+        {item.phong_ban ? ` (${item.phong_ban})` : ''}
+        {item.con_phai_thanh_toan != null ? ` — còn phải TT ${formatCurrency(item.con_phai_thanh_toan)}` : ''}
+        {item.error ? <span className="text-red-600"> — lỗi tính lương: {item.error}</span> : null}
+      </li>
+    ))}
+  </ul>
+);
 
 /** Hiển thị thời điểm chốt lương dạng "HH:MM dd/mm/yyyy". */
 function formatFinalizedAt(value: string): string {
@@ -4126,6 +4149,8 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
   const [employmentFilterView, setEmploymentFilterView] = useState<'' | 'working' | 'left'>('');
   // Người đã nghỉ giữa tháng vẫn còn lương phải trả; giữ lại để cảnh báo khi lọc.
   const [leftPayable, setLeftPayable] = useState<{ count: number; amount: number }>({ count: 0, amount: 0 });
+  // Tháng đã chốt nhưng bản chốt thiếu người — họ không hiện trong bảng, phải cảnh báo.
+  const [missingFromSnapshot, setMissingFromSnapshot] = useState<MissingSnapshotEmployee[]>([]);
   const [searchSalary, setSearchSalary] = useState('');
 
   // ── Chốt lương tháng ──
@@ -5066,6 +5091,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
       setSalaryRecords(res.results ?? []);
       setSalaryIsFinalized(Boolean(res.is_finalized));
       setLeftPayable({ count: res.left_payable_count ?? 0, amount: res.left_payable_amount ?? 0 });
+      setMissingFromSnapshot(res.missing_from_snapshot ?? []);
       setSalaryFinalizedAt(res.finalized_at ?? null);
       setSalaryCommissions(commissionRes.status === 'fulfilled' ? commissionRes.value : []);
 
@@ -5092,6 +5118,7 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
       setEmailStatusFromQueueMap({});
       setSalaryIsFinalized(false);
       setSalaryFinalizedAt(null);
+      setMissingFromSnapshot([]);
     } finally {
       setLoadingSalary(false);
     }
@@ -5911,6 +5938,27 @@ const SalaryManagement: React.FC<SalaryManagementProps> = ({
                         Tất cả nhân sự
                       </button>{' '}
                       trước khi chốt lương.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tháng đã chốt thì bảng chỉ hiện người có trong bản chốt. Ai bị sót lúc chốt
+                  (tính lương lỗi) hoặc mới phát sinh sau khi chốt sẽ biến mất khỏi bảng và
+                  không nhận phiếu lương — phải nêu đích danh (NV00171, tháng 11/2026). */}
+              {!loadingSalary && missingFromSnapshot.length > 0 && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <ExclamationCircleIcon className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <span className="font-medium">
+                      Bản chốt lương tháng {selectedMonth}/{selectedYear} đang thiếu {missingFromSnapshot.length}{' '}
+                      người — họ không hiện trong bảng lương đã chốt và chưa nhận được phiếu lương:
+                    </span>
+                    <MissingSnapshotList items={missingFromSnapshot} />
+                    <div className="mt-1 text-red-700">
+                      Kiểm tra hồ sơ / cấu hình lương của những người này (nếu có lỗi), rồi bấm{' '}
+                      <span className="font-medium">Chốt lại lương tháng</span> để bổ sung họ vào bản
+                      chốt. Lưu ý chốt lại sẽ cập nhật cả bảng theo số liệu hiện tại.
                     </div>
                   </div>
                 </div>

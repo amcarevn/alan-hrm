@@ -92,8 +92,25 @@ export interface SalaryListResponse {
   /** Số người đã nghỉ nhưng VẪN còn lương phải trả của những ngày đã làm trong tháng */
   left_payable_count?: number;
   left_payable_amount?: number;
+  /**
+   * Tháng đã chốt nhưng bản chốt thiếu những người này (bị sót lúc chốt hoặc mới phát sinh
+   * sau khi chốt). Họ không hiện trong bảng lương đã chốt và không nhận được phiếu lương.
+   */
+  missing_from_snapshot?: MissingSnapshotEmployee[];
   total: number;
   results: SalaryRecord[];
+}
+
+/** Một người thuộc kỳ lương nhưng không có trong bản chốt. */
+export interface MissingSnapshotEmployee {
+  employee_id: number;
+  employee_code: string;
+  ho_va_ten: string;
+  phong_ban: string;
+  tong_cong: number | null;
+  con_phai_thanh_toan: number | null;
+  /** Lỗi khi tính lương người này — thường chính là lý do bị sót */
+  error: string | null;
 }
 
 export interface SalaryFinalizeState {
@@ -105,6 +122,8 @@ export interface SalaryFinalizeState {
   is_stale: boolean;
   changed_count: number;
   total_finalized: number;
+  /** Người thuộc kỳ lương nhưng không có trong bản chốt (đã tính trong changed_count) */
+  missing_employees?: MissingSnapshotEmployee[];
 }
 
 export interface FinalizeSalaryResponse {
