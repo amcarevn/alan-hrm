@@ -44,6 +44,7 @@ import CTVList from './pages/CTVList';
 import DoctorList from './pages/DoctorList';
 import SocialInsuranceList from './pages/SocialInsuranceList';
 import ImportantAlerts from './pages/ImportantAlerts';
+import DeadlineExceptions from './pages/DeadlineExceptions';
 import EmployeeChanges from './pages/EmployeeChanges';
 import SalaryComparisonReport from './pages/SalaryComparisonReport';
 import EmployeeCreate from './pages/EmployeeCreate';
@@ -460,6 +461,18 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <SocialInsuranceList />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Mở khoá đặc biệt (hạn tạo / duyệt đơn TB 0112/2026) — chỉ Admin / HR */}
+          <Route
+            path="/dashboard/attendance/deadline-exceptions"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN', 'HR']}>
+                <Layout>
+                  <DeadlineExceptions />
                 </Layout>
               </ProtectedRoute>
             }

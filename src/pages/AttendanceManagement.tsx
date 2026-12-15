@@ -1293,6 +1293,11 @@ const AttendanceManagement: React.FC = () => {
           status: 'PENDING',
         };
 
+        // Công tác nửa buổi: BE tính hạn tạo đơn trước 2 giờ so với giờ vào ca buổi đó
+        if (explanationType === 'BUSINESS_TRIP' && businessTripShift !== 'full_day') {
+          explanationData.half_day_period = businessTripShift === 'morning' ? 'MORNING' : 'AFTERNOON';
+        }
+
         if (explanationType === 'INCOMPLETE_ATTENDANCE') {
           // Validate: phải chọn giờ bị quên
           if ((forgotPunchType === 'checkin' || forgotPunchType === 'both') && !forgotCheckinTime) {
@@ -1359,6 +1364,9 @@ const AttendanceManagement: React.FC = () => {
             reason: finalReason,
             expected_status: expectedStatus,
             original_status: originalStatus,
+            ...(selectedReason === 'morning' || selectedReason === 'afternoon'
+              ? { half_day_period: selectedReason === 'morning' ? 'MORNING' as const : 'AFTERNOON' as const }
+              : {}),
           });
         } else {
           result = await attendanceService.createAttendanceExplanation(explanationData);

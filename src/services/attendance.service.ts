@@ -640,6 +640,8 @@ class AttendanceService {
     reason: string;
     expected_status: string; // HALF_DAY or PRESENT (Full day)
     original_status?: string;
+    // Buổi nghỉ khi nghỉ nửa ngày — BE tính hạn tạo đơn theo giờ vào ca của buổi đó
+    half_day_period?: 'MORNING' | 'AFTERNOON';
   }): Promise<any> {
     try {
       const payload = {

@@ -243,6 +243,13 @@ const navigationItems: NavigationItem[] = [
         icon: CheckCircleIcon,
         roles: ['ADMIN', 'HR'],
       },
+      {
+        // TB 0112/2026: mở khoá tạo/duyệt đơn quá hạn (Nghỉ phép, Công tác, Livestream)
+        name: 'Mở khoá đặc biệt',
+        href: '/dashboard/attendance/deadline-exceptions',
+        icon: KeyIcon,
+        roles: ['ADMIN', 'HR'],
+      },
     ],
   },
 

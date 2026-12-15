@@ -246,7 +246,7 @@ const Approvals: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState('');
 
   // States cho Duyệt hàng loạt (Bulk Action)
-  const [bulkActionResult, setBulkActionResult] = useState<{ success: number; error: number; groupName: string; approvalItems: any[]; rejectionItems: any[] } | null>(null);
+  const [bulkActionResult, setBulkActionResult] = useState<{ success: number; error: number; groupName: string; approvalItems: any[]; rejectionItems: any[]; blockedItems?: any[] } | null>(null);
   const [bulkConfirmModal, setBulkConfirmModal] = useState<{ items: any[]; name: string } | null>(null);
 
   // Lock body scroll khi modal mở
@@ -1326,27 +1326,45 @@ const Approvals: React.FC = () => {
       const registrations = approvableItems.filter(i => i._itemType === 'REGISTRATION' || i._itemType === 'OVERTIME');
       const onlineWorks = approvableItems.filter(i => i._itemType === 'ONLINE_WORK');
 
-      const promises = [];
+      // Giữ nhóm đơn của từng lời gọi để map lỗi BE (theo id) về đúng đơn.
+      const calls: { items: any[]; promise: Promise<any> }[] = [];
       if (explanations.length > 0) {
         // Sử dụng API Duyệt nhanh thông minh: BE tự tính toán quota và từ chối các đơn dư thừa
-        promises.push(approvalService.smartBulkApproveAttendanceExplanations(explanations.map(i => i.id), note));
+        calls.push({ items: explanations, promise: approvalService.smartBulkApproveAttendanceExplanations(explanations.map(i => i.id), note) });
       }
-      if (leaveRequests.length > 0) promises.push(approvalService.bulkApproveMonthlyLeaveRequests(leaveRequests.map(i => i.id), note));
-      if (registrations.length > 0) promises.push(approvalService.bulkApproveRegistrationRequests(registrations.map(i => i.id), note));
-      if (onlineWorks.length > 0) promises.push(approvalService.bulkApproveOnlineWorkRequests(onlineWorks.map(i => i.id), note));
+      if (leaveRequests.length > 0) calls.push({ items: leaveRequests, promise: approvalService.bulkApproveMonthlyLeaveRequests(leaveRequests.map(i => i.id), note) });
+      if (registrations.length > 0) calls.push({ items: registrations, promise: approvalService.bulkApproveRegistrationRequests(registrations.map(i => i.id), note) });
+      if (onlineWorks.length > 0) calls.push({ items: onlineWorks, promise: approvalService.bulkApproveOnlineWorkRequests(onlineWorks.map(i => i.id), note) });
 
 
-      const results = await Promise.all(promises);
+      const results = await Promise.all(calls.map(c => c.promise));
       let totalSuccess = 0;
       let totalError = 0;
+      // Đơn BE không cho duyệt vì đã quá hạn duyệt (TB 0112/2026) — vẫn ở trạng thái chờ,
+      // tách khỏi danh sách "Đã phê duyệt"/"Từ chối" mà FE dự tính trước.
+      const blockedItems: any[] = [];
 
-      results.forEach(res => {
+      results.forEach((res, idx) => {
         totalSuccess += (res.success_count || 0);
         totalError += (res.error_count || 0);
+        (res.errors || []).forEach((e: any) => {
+          if (e?.code !== 'APPROVE_DEADLINE_PASSED') return;
+          const item = calls[idx].items.find(i => i.id === e.id);
+          if (item) blockedItems.push({ ...item, _blockedReason: e.error });
+        });
       });
+      const blockedKeys = new Set(blockedItems.map(i => `${i._itemType}:${i.id}`));
+      const notBlocked = (i: any) => !blockedKeys.has(`${i._itemType}:${i.id}`);
 
       // Hiển thị kết quả qua Modal thay vì alert
-      setBulkActionResult({ success: totalSuccess, error: totalError, groupName: groupName, approvalItems: savedApprovalItems, rejectionItems: savedRejectionItems });
+      setBulkActionResult({
+        success: totalSuccess,
+        error: totalError,
+        groupName: groupName,
+        approvalItems: savedApprovalItems.filter(notBlocked),
+        rejectionItems: savedRejectionItems.filter(notBlocked),
+        blockedItems,
+      });
       fetchAllData(true);
     } catch (error: any) {
       console.error(`Error bulk approving ${groupName}:`, error);

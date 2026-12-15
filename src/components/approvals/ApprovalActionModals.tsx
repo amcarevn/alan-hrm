@@ -383,6 +383,28 @@ const ApprovalActionModals: React.FC<ApprovalActionModalsProps> = ({
                 </div>
               </div>
 
+              {(bulkActionResult.blockedItems?.length ?? 0) > 0 && (
+                <div className="mb-6 space-y-3">
+                  <p className="text-xs font-semibold text-amber-600 uppercase tracking-widest flex items-center gap-2">
+                    Chưa duyệt được (quá hạn duyệt) · {bulkActionResult.blockedItems.length}
+                    <span className="h-[1px] flex-1 bg-amber-100"></span>
+                  </p>
+                  <div className="max-h-[240px] overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                    {bulkActionResult.blockedItems.map((item: any, idx: number) => (
+                      <div key={idx} className="p-2.5 bg-amber-50/60 rounded-lg border border-amber-100">
+                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                          <span className="text-xs font-semibold text-gray-800 leading-none">{item.employee_name}</span>
+                          <span className="h-0.5 w-0.5 rounded-full bg-amber-200"></span>
+                          <span className="text-xs font-semibold text-gray-500 uppercase leading-none">{getRequestTypeLabel(item)}</span>
+                          <span className="text-xs font-bold text-gray-400 italic">{formatDate(item.attendance_date || item.registration_date || item.work_date || item.start_date)}</span>
+                        </div>
+                        <p className="text-xs text-amber-800">{item._blockedReason}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(bulkActionResult.approvalItems.length > 0 || bulkActionResult.rejectionItems.length > 0) && (
                 <div className="space-y-6 mb-6">
                   {/* Đã được phê duyệt */}
