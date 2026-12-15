@@ -248,6 +248,14 @@ class ApprovalService {
     }
   }
 
+  // QLTT / HCNS cập nhật giờ tăng ca theo thực tế (QĐ 0112/2026/QĐ-ELANI mục III) — QLTT tới
+  // 10:00 sáng hôm sau (thứ 7 → hết Chủ nhật), HCNS tới khi chốt công. BE giữ giờ đăng ký ban
+  // đầu (registered_*) + lịch sử sửa (edit_history).
+  async adjustOvertime(requestId: number, body: { start_time: string; end_time: string; note?: string }): Promise<any> {
+    const response = await managementApi.post(`/api-hrm/registration-requests/${requestId}/adjust_overtime/`, body);
+    return response.data;
+  }
+
   // Từ chối registration request
   async rejectRegistrationRequest(requestId: number, note?: string): Promise<any> {
     try {

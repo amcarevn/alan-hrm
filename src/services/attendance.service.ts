@@ -1,4 +1,5 @@
 import { managementApi, API_BASE_URL } from '../utils/api';
+import { withLateReason } from './lateReasonPrompt';
 
 let attendanceStatsPromises: Record<string, Promise<AttendanceStats>> = {};
 let calendarViewPromises: Record<string, Promise<CalendarViewData>> = {};
@@ -640,6 +641,8 @@ class AttendanceService {
     reason: string;
     expected_status: string; // HALF_DAY or PRESENT (Full day)
     original_status?: string;
+    // Buổi nghỉ khi nghỉ nửa ngày — BE tính hạn tạo đơn theo giờ vào ca của buổi đó
+    half_day_period?: 'MORNING' | 'AFTERNOON';
   }): Promise<any> {
     try {
       const payload = {
@@ -647,7 +650,9 @@ class AttendanceService {
         explanation_type: 'LEAVE',
         original_status: data.original_status || 'ABSENT',
       };
-      const response = await managementApi.post('/api-hrm/monthly-leave-requests/', payload);
+      // Quá hạn → BE hỏi lý do (LATE_REASON_REQUIRED), gửi lại kèm late_reason.
+      const response = await withLateReason((late_reason) =>
+        managementApi.post('/api-hrm/monthly-leave-requests/', late_reason ? { ...payload, late_reason } : payload));
       return response.data;
     } catch (error) {
       console.error('Error creating monthly leave request:', error);
@@ -742,6 +747,10 @@ class AttendanceService {
         formData.append('evidence', data.evidence);
       }
 
+      // Công tác / nghỉ nửa buổi: buổi nào — BE tính hạn tạo đơn theo giờ vào ca buổi đó.
+      const halfDayPeriod = (data as any).half_day_period;
+      if (halfDayPeriod) formData.append('half_day_period', halfDayPeriod);
+
       // Add penalty and minute fields if they exist in data (passed as any/extended)
       const extendedData = data as any;
       if (extendedData.late_penalty !== undefined) formData.append('late_penalty', String(extendedData.late_penalty));
@@ -752,10 +761,14 @@ class AttendanceService {
       if (extendedData.forgot_checkin_time) formData.append('forgot_checkin_time', extendedData.forgot_checkin_time);
       if (extendedData.forgot_checkout_time) formData.append('forgot_checkout_time', extendedData.forgot_checkout_time);
 
-      const response = await managementApi.post('/api-hrm/attendance-explanations/', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      // Quá hạn → BE hỏi lý do (LATE_REASON_REQUIRED), gửi lại kèm late_reason.
+      const response = await withLateReason((late_reason) => {
+        if (late_reason) formData.set('late_reason', late_reason);
+        return managementApi.post('/api-hrm/attendance-explanations/', formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+        });
       });
       return response.data;
     } catch (error) {
@@ -927,10 +940,14 @@ class AttendanceService {
     start_time?: string;
     end_time?: string;
     reason: string;
+    // Tăng ca (QĐ 0112/2026/QĐ-ELANI mục II.3): mục tiêu công việc; reason = lý do / tính cấp thiết.
+    objective?: string;
     status?: string;
   }): Promise<RegistrationRequest> {
     try {
-      const response = await managementApi.post('/api-hrm/registration-requests/', data);
+      // Quá hạn → BE hỏi lý do (LATE_REASON_REQUIRED), gửi lại kèm late_reason.
+      const response = await withLateReason((late_reason) =>
+        managementApi.post('/api-hrm/registration-requests/', late_reason ? { ...data, late_reason } : data));
       return response.data;
     } catch (error) {
       console.error('Error creating registration request:', error);

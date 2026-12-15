@@ -207,6 +207,9 @@ const AttendanceManagement: React.FC = () => {
   // Overtime (Tăng ca) state
   const [overtimeStartTime, setOvertimeStartTime] = useState('');
   const [overtimeEndTime, setOvertimeEndTime] = useState('');
+  // QĐ 0112/2026/QĐ-ELANI mục II.3: đơn tăng ca ghi rõ mục tiêu công việc (lý do / tính cấp
+  // thiết dùng ô ghi chú).
+  const [overtimeObjective, setOvertimeObjective] = useState('');
 
   // Extra Hours (Làm thêm giờ) state - for part-time employees
   const [extraHoursStartTime, setExtraHoursStartTime] = useState('');
@@ -304,7 +307,8 @@ const AttendanceManagement: React.FC = () => {
       case 'overtime':
         return (
           !!(overtimeStartTime && overtimeEndTime) &&
-          overtimeDuration >= MIN_HOURS
+          overtimeDuration >= MIN_HOURS &&
+          !!overtimeObjective.trim()
         );
       case 'extra_hours':
         return (
@@ -475,6 +479,7 @@ const AttendanceManagement: React.FC = () => {
     setFormNote('');
     setOvertimeStartTime('');
     setOvertimeEndTime('');
+    setOvertimeObjective('');
     setExtraHoursStartTime('');
     setExtraHoursEndTime('');
     setNightShiftStartTime(null);
@@ -1213,6 +1218,7 @@ const AttendanceManagement: React.FC = () => {
             registration_type: 'OVERTIME' as const,
             start_time: overtimeStartTime,
             end_time: overtimeEndTime,
+            objective: overtimeObjective.trim(),
             reason: finalReason,
             status: 'PENDING' as const,
           };
@@ -1293,6 +1299,11 @@ const AttendanceManagement: React.FC = () => {
           status: 'PENDING',
         };
 
+        // Công tác nửa buổi: BE tính hạn tạo đơn trước 2 giờ so với giờ vào ca buổi đó
+        if (explanationType === 'BUSINESS_TRIP' && businessTripShift !== 'full_day') {
+          explanationData.half_day_period = businessTripShift === 'morning' ? 'MORNING' : 'AFTERNOON';
+        }
+
         if (explanationType === 'INCOMPLETE_ATTENDANCE') {
           // Validate: phải chọn giờ bị quên
           if ((forgotPunchType === 'checkin' || forgotPunchType === 'both') && !forgotCheckinTime) {
@@ -1359,6 +1370,9 @@ const AttendanceManagement: React.FC = () => {
             reason: finalReason,
             expected_status: expectedStatus,
             original_status: originalStatus,
+            ...(selectedReason === 'morning' || selectedReason === 'afternoon'
+              ? { half_day_period: selectedReason === 'morning' ? 'MORNING' as const : 'AFTERNOON' as const }
+              : {}),
           });
         } else {
           result = await attendanceService.createAttendanceExplanation(explanationData);
@@ -3915,20 +3929,38 @@ const AttendanceManagement: React.FC = () => {
                               </div>
                             )}
 
+                            {/* Mục tiêu công việc (QĐ 0112/2026/QĐ-ELANI mục II.3) */}
+                            <div className="mt-4 space-y-2">
+                              <label
+                                htmlFor="overtime-objective"
+                                className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest"
+                              >
+                                Mục tiêu công việc (bắt buộc)
+                              </label>
+                              <textarea
+                                id="overtime-objective"
+                                rows={2}
+                                value={overtimeObjective}
+                                onChange={(e) => setOvertimeObjective(e.target.value)}
+                                placeholder="Công việc cần hoàn thành trong thời gian tăng ca..."
+                                className="block w-full rounded-xl border-2 border-gray-100 shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm p-3 transition-colors duration-200 resize-none placeholder:text-gray-300"
+                              />
+                            </div>
+
                             {/* Note input for Overtime */}
                             <div className="mt-4 space-y-2">
                               <label
                                 htmlFor="overtime-note"
                                 className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest"
                               >
-                                Ghi chú tăng ca (bắt buộc)
+                                Lý do / tính cấp thiết (bắt buộc)
                               </label>
                               <textarea
                                 id="overtime-note"
                                 rows={3}
                                 value={formNote}
                                 onChange={(e) => setFormNote(e.target.value)}
-                                placeholder="Nhập ghi chú, lý do tăng ca chi tiết..."
+                                placeholder="Vì sao phải tăng ca: phát sinh đột xuất, hạn đối tác, khối lượng tăng đột biến..."
                                 className="block w-full rounded-xl border-2 border-gray-100 shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm p-3 transition-colors duration-200 resize-none placeholder:text-gray-300"
                               />
                             </div>
