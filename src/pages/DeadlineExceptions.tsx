@@ -36,12 +36,16 @@ const TYPE_ICON: Record<string, React.ElementType> = {
   LEAVE: CalendarDaysIcon,
   BUSINESS_TRIP: BriefcaseIcon,
   LIVE: VideoCameraIcon,
+  OVERTIME: ClockIcon,
+  OVERTIME_LIMIT: ExclamationTriangleIcon,
 };
 
 const TYPE_COLOR: Record<string, string> = {
   LEAVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   BUSINESS_TRIP: 'bg-teal-50 text-teal-700 border-teal-200',
   LIVE: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+  OVERTIME: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  OVERTIME_LIMIT: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
 const QUICK_NOTES = [
@@ -49,6 +53,7 @@ const QUICK_NOTES = [
   'Công tác phát sinh đột xuất theo yêu cầu cấp trên',
   'Quản lý vắng mặt, không duyệt kịp',
   'Sự cố hệ thống/mạng lúc tạo đơn',
+  'BGĐ đã duyệt tăng ca vượt hạn mức',
 ];
 
 const todayDisplay = () => {
@@ -81,7 +86,8 @@ function RulesPanel({ data }: { data: DeadlineRules | null }) {
       </div>
     );
   }
-  const { leave, business_trip: trip, livestream } = data.rules;
+  const { leave, business_trip: trip, livestream, overtime } = data.rules;
+  const flagMode = data.enforcement !== 'block';
   const block = (title: string, Icon: React.ElementType, lines: string[]) => (
     <div className="rounded-xl border border-gray-100 bg-white p-3">
       <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-600">
@@ -100,7 +106,7 @@ function RulesPanel({ data }: { data: DeadlineRules | null }) {
         <InformationCircleIcon className="h-5 w-5 text-primary-600" />
         Hạn tạo / duyệt đơn đang áp dụng
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {leave &&
           block('Nghỉ phép', CalendarDaysIcon, [
             `Nửa ngày: trước ${leave.half_day_hours} giờ so với giờ vào ca buổi nghỉ`,
@@ -115,10 +121,36 @@ function RulesPanel({ data }: { data: DeadlineRules | null }) {
           ])}
         {livestream &&
           block('Livestream', VideoCameraIcon, [`Tạo và duyệt trước ${livestream.hours_before_start} giờ so với giờ bắt đầu`])}
+        {overtime &&
+          block('Tăng ca', ClockIcon, [
+            `Ngày làm việc: tạo và duyệt trước ${overtime.hours_before_start} giờ so với giờ bắt đầu`,
+            `Chủ nhật / ngày lễ: tạo trước ${overtime.day_off_days_before} ngày (chốt ${hhmm(overtime.day_off_cutoff_time)}), duyệt trước giờ bắt đầu`,
+            `Tối thiểu ${overtime.min_minutes} phút, tối đa ${overtime.max_hours_per_day} giờ/ngày`,
+            `QLTT cập nhật giờ thực tế tới ${hhmm(overtime.manager_edit_cutoff_time)} sáng hôm sau${overtime.saturday_manager_edit_until_sunday ? ' (thứ 7: tới hết Chủ nhật)' : ''}`,
+            ...(overtime.facility_monthly_max_hours != null
+              ? [`Khối cơ sở: tối đa ${overtime.facility_monthly_max_hours} giờ/tháng`] : []),
+            ...(overtime.max_pay_percent_of_basic_salary != null
+              ? [`Tiền tăng ca tối đa ${overtime.max_pay_percent_of_basic_salary}% lương cơ bản`] : []),
+          ])}
       </div>
       <p className="mt-3 text-xs text-gray-500">
-        Ngày làm việc không tính Chủ nhật và ngày lễ. Quá hạn: nhân viên không tự tạo được đơn, quản lý trực tiếp không
-        duyệt được — HCNS/Admin vẫn tạo hộ / duyệt được, hoặc mở khoá bên dưới để nhân viên / quản lý tự làm.
+        Ngày làm việc không tính Chủ nhật và ngày lễ.{' '}
+        {flagMode ? (
+          <>
+            Quá hạn: nhân viên vẫn tạo được đơn nhưng phải nhập lý do, đơn gắn nhãn <b>"Quá hạn"</b> để quản lý xem xét;
+            quản lý duyệt sau hạn vẫn được, đơn ghi nhận "QL duyệt sau hạn". Mở khoá bên dưới thì đơn ngày đó không bị gắn nhãn.
+          </>
+        ) : (
+          <>
+            Quá hạn: nhân viên không tự tạo được đơn, quản lý trực tiếp không duyệt được — HCNS/Admin vẫn tạo hộ / duyệt
+            được, hoặc mở khoá bên dưới để nhân viên / quản lý tự làm.
+          </>
+        )}
+        {overtime && (
+          <>
+            {' '}Vượt hạn mức tăng ca tháng luôn bị chặn — cần BGĐ duyệt rồi HCNS mở khoá loại "Tăng ca vượt hạn mức".
+          </>
+        )}
       </p>
     </div>
   );

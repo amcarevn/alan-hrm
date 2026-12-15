@@ -109,6 +109,7 @@ import RecruitmentNeeds from './pages/recruitment/RecruitmentNeeds';
 import RecruitmentJobs from './pages/recruitment/RecruitmentJobs';
 import RecruitmentCandidates from './pages/recruitment/RecruitmentCandidates';
 import AnnouncementList from './pages/AnnouncementList';
+import LateReasonPromptHost from './components/LateReasonPromptHost';
 
 function App() {
   return (
@@ -1198,6 +1199,7 @@ function App() {
           />
 
         </Routes>
+        <LateReasonPromptHost />
       </AuthProvider>
     </Router>
   );

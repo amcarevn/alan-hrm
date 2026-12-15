@@ -2,7 +2,7 @@ import { managementApi } from '../utils/api';
 
 /** Loại đơn có hạn tạo/duyệt theo TB 0112/2026/TB-ELANI mục II — danh sách đầy đủ
  *  (kèm nhãn) lấy từ GET rules/ (`request_types`), không tự liệt kê ở web. */
-export type DeadlineRequestType = 'LEAVE' | 'BUSINESS_TRIP' | 'LIVE';
+export type DeadlineRequestType = 'LEAVE' | 'BUSINESS_TRIP' | 'LIVE' | 'OVERTIME' | 'OVERTIME_LIMIT';
 
 export interface DeadlineExceptionGrant {
   id: number;
@@ -62,14 +62,31 @@ export interface DeadlineSection {
   hours_before_start?: number;
 }
 
+/** Tăng ca — QĐ 0112/2026/QĐ-ELANI (hrm/deadline_utils.py, hrm/overtime_rules.py). */
+export interface OvertimeSection {
+  hours_before_start?: number;
+  day_off_days_before?: number;
+  day_off_cutoff_time?: string;
+  min_minutes?: number;
+  max_hours_per_day?: number;
+  manager_edit_cutoff_time?: string;
+  saturday_manager_edit_until_sunday?: boolean;
+  /** null = không giới hạn */
+  facility_monthly_max_hours?: number | null;
+  max_pay_percent_of_basic_salary?: number | null;
+}
+
 export interface DeadlineRules {
   event_date: string | null;
   /** false = phiên bản chính sách của ngày này chưa có quy tắc → không khoá hạn */
   enforced: boolean;
+  /** flag = quá hạn vẫn tạo được (bắt nhập lý do, gắn nhãn "Quá hạn"); block = chặn cứng */
+  enforcement?: 'flag' | 'block' | null;
   rules: {
     leave?: DeadlineSection;
     business_trip?: DeadlineSection;
     livestream?: DeadlineSection;
+    overtime?: OvertimeSection;
   } | null;
   request_types: { value: DeadlineRequestType; label: string }[];
 }

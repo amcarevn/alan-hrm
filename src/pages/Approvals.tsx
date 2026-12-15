@@ -9,6 +9,8 @@ import { useAuth } from '../contexts/AuthContext';
 import AttendanceCalendar from '../components/AttendanceCalendar';
 import ApprovalActionModals from '../components/approvals/ApprovalActionModals';
 import WorkFinalizationApprovalPanel from '../components/approvals/WorkFinalizationApprovalPanel';
+import { LateBadges, LateReasonBlock } from '../components/approvals/LateBadges';
+import OvertimeAdjustModal from '../components/approvals/OvertimeAdjustModal';
 
 // Giá trị đặc biệt cho lựa chọn "Tôi là QLTT" trong dropdown Phòng ban —
 // không phải tên phòng ban thật nên không bao giờ trùng.
@@ -146,6 +148,8 @@ const Approvals: React.FC = () => {
   const [selectedOnlineWorkRequest, setSelectedOnlineWorkRequest] =
     useState<any>(null);
   const [selectedWfApproval, setSelectedWfApproval] = useState<any>(null);
+  // Đơn tăng ca đang mở hộp thoại "Cập nhật giờ tăng ca" (QĐ 0112/2026/QĐ-ELANI)
+  const [adjustOtItem, setAdjustOtItem] = useState<any>(null);
   const [wfEmployees, setWfEmployees] = useState<any[]>([]);
   const [showWfDetailModal, setShowWfDetailModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -220,6 +224,19 @@ const Approvals: React.FC = () => {
   const isHR = currentEmployee?.is_hr === true || user?.role?.toUpperCase() === 'HR';
 
   const isDepartmentManager = currentEmployee?.department?.manager_id === currentEmployee?.id;
+
+  // QLTT / HCNS cập nhật giờ tăng ca theo thực tế. Hạn của QLTT (10:00 sáng hôm sau) do BE gửi
+  // ở manager_edit_deadline và BE chặn lại lần nữa; đơn từ Lavian sửa trên Lavian.
+  const isOvertimeItem = (item: any) =>
+    !!item && (item._itemType === 'OVERTIME' ||
+      (item._itemType === 'REGISTRATION' && (item.registration_type || item.event_type || '').toUpperCase() === 'OVERTIME'));
+  const canAdjustOvertime = (item: any) => {
+    if (!isOvertimeItem(item) || item.source === 'lavian_spa') return false;
+    if (!['PENDING', 'APPROVED'].includes(String(item.status || '').toUpperCase())) return false;
+    if (isAdmin || isHR) return true;
+    if (!currentEmployee || item.employee_manager_id !== currentEmployee.id) return false;
+    return !item.manager_edit_deadline || new Date(item.manager_edit_deadline).getTime() > Date.now();
+  };
 
   const isManagement = currentEmployee?.is_manager === true ||
     currentEmployee?.position?.is_management === true ||
@@ -1348,7 +1365,8 @@ const Approvals: React.FC = () => {
         totalSuccess += (res.success_count || 0);
         totalError += (res.error_count || 0);
         (res.errors || []).forEach((e: any) => {
-          if (e?.code !== 'APPROVE_DEADLINE_PASSED') return;
+          // Bị chặn có lý do rõ ràng: quá hạn duyệt (chế độ chặn cứng) / vượt hạn mức tăng ca tháng.
+          if (e?.code !== 'APPROVE_DEADLINE_PASSED' && e?.code !== 'OVERTIME_LIMIT_EXCEEDED') return;
           const item = calls[idx].items.find(i => i.id === e.id);
           if (item) blockedItems.push({ ...item, _blockedReason: e.error });
         });
@@ -2818,6 +2836,7 @@ const Approvals: React.FC = () => {
                                                         <div>
                                                           <div className="text-sm font-medium text-gray-900">{getRequestTypeLabel(item)}</div>
                                                           <div className="text-xs text-gray-400 italic line-clamp-1 max-w-[200px]">{cleanReasonText(item.reason || item.work_plan || '', getRequestTypeLabel(item))}</div>
+                                                          <LateBadges item={item} />
                                                         </div>
                                                       </div>
                                                     </td>
@@ -2976,6 +2995,9 @@ const Approvals: React.FC = () => {
                                                   <p className="mt-2 text-xs text-gray-600 italic line-clamp-2">
                                                     "{cleanReasonText(item.reason || item.work_plan || '', getRequestTypeLabel(item))}"
                                                   </p>
+                                                )}
+                                                {(item.is_late || item.manager_approved_late) && (
+                                                  <div className="mt-2"><LateBadges item={item} withReason /></div>
                                                 )}
 
                                                 {(item.late_minutes > 0 || item.early_leave_minutes > 0 || item.penalty_amount > 0
@@ -3465,6 +3487,9 @@ const Approvals: React.FC = () => {
                   </div>
                 )}
 
+                {/* Đơn tạo quá hạn / QLTT duyệt sau hạn (TB 0112/2026 mục II) */}
+                <LateReasonBlock item={selectedExplanation || selectedOnlineWorkRequest} />
+
                 {/* 2. Grid Thông tin Nhân viên & Chi tiết Đơn */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
                   {/* Cột 1: Profile Card */}
@@ -3779,6 +3804,54 @@ const Approvals: React.FC = () => {
                                 )}
                               </>
                             )}
+                            {/* Tăng ca: mục tiêu công việc, giờ đăng ký ban đầu, lịch sử cập nhật giờ (QĐ 0112/2026) */}
+                            {isOvertimeItem(selectedOnlineWorkRequest) && (
+                              <>
+                                {selectedOnlineWorkRequest.objective && (
+                                  <div className="py-2.5 border-b border-gray-50">
+                                    <span className="text-sm font-bold text-gray-400 uppercase tracking-tight block mb-1">Mục tiêu công việc</span>
+                                    <span className="text-sm text-gray-700 whitespace-pre-wrap">{selectedOnlineWorkRequest.objective}</span>
+                                  </div>
+                                )}
+                                {selectedOnlineWorkRequest.registered_hours != null && (
+                                  <div className="flex justify-between items-center py-2.5 border-b border-gray-50 gap-4">
+                                    <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Đăng ký ban đầu</span>
+                                    <span className="text-sm font-semibold text-gray-500 whitespace-nowrap">
+                                      {selectedOnlineWorkRequest.registered_start_time || '?'} – {selectedOnlineWorkRequest.registered_end_time || '?'} ({selectedOnlineWorkRequest.registered_hours} giờ)
+                                    </span>
+                                  </div>
+                                )}
+                                {Array.isArray(selectedOnlineWorkRequest.edit_history) && selectedOnlineWorkRequest.edit_history.length > 0 && (
+                                  <div className="py-2.5 border-b border-gray-50">
+                                    <span className="text-sm font-bold text-gray-400 uppercase tracking-tight block mb-1">Lịch sử cập nhật giờ</span>
+                                    <ul className="space-y-1">
+                                      {selectedOnlineWorkRequest.edit_history.map((h: any, idx: number) => (
+                                        <li key={idx} className="text-xs text-gray-600">
+                                          <span className="font-semibold text-gray-700">{h.by_name || 'N/A'}</span>
+                                          {' · '}{formatDateTime(h.at)}{': '}
+                                          {h.from?.start_time}–{h.from?.end_time} ({h.from?.hours}h) → <span className="font-semibold text-primary-700">{h.to?.start_time}–{h.to?.end_time} ({h.to?.hours}h)</span>
+                                          {h.note ? <span className="italic"> — {h.note}</span> : null}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                                {canAdjustOvertime(selectedOnlineWorkRequest) && (
+                                  <div className="pt-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => setAdjustOtItem(selectedOnlineWorkRequest)}
+                                      className="w-full rounded-lg border-2 border-primary-200 bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-100"
+                                    >
+                                      Cập nhật giờ tăng ca
+                                    </button>
+                                  </div>
+                                )}
+                                {selectedOnlineWorkRequest.source === 'lavian_spa' && (
+                                  <p className="pt-2 text-xs text-gray-400">Đơn tạo từ Lavian — cập nhật giờ trên Lavian.</p>
+                                )}
+                              </>
+                            )}
 
 
                           </>
@@ -3976,6 +4049,15 @@ const Approvals: React.FC = () => {
 
       {/* 5 modal thao tác (duyệt/từ chối, xoá đơn, lỗi, duyệt hàng loạt +
           kết quả) — đã tách sang components/approvals/ApprovalActionModals */}
+      <OvertimeAdjustModal
+        item={adjustOtItem}
+        onClose={() => setAdjustOtItem(null)}
+        onSaved={(updated) => {
+          setAdjustOtItem(null);
+          setSelectedOnlineWorkRequest((prev: any) => (prev && prev.id === updated?.id ? { ...prev, ...updated } : prev));
+          fetchAllData(true);
+        }}
+      />
       <ApprovalActionModals
         actionModalOpen={actionModalOpen}
         setActionModalOpen={setActionModalOpen}

@@ -386,7 +386,7 @@ const ApprovalActionModals: React.FC<ApprovalActionModalsProps> = ({
               {(bulkActionResult.blockedItems?.length ?? 0) > 0 && (
                 <div className="mb-6 space-y-3">
                   <p className="text-xs font-semibold text-amber-600 uppercase tracking-widest flex items-center gap-2">
-                    Chưa duyệt được (quá hạn duyệt) · {bulkActionResult.blockedItems.length}
+                    Chưa duyệt được · {bulkActionResult.blockedItems.length}
                     <span className="h-[1px] flex-1 bg-amber-100"></span>
                   </p>
                   <div className="max-h-[240px] overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
