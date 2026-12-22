@@ -956,6 +956,33 @@ class AttendanceService {
   }
 
   /**
+   * Tạo đơn Nghỉ không lương (TB 0112/2026/TB-ELANI mục II.1) — cùng API đơn đăng ký,
+   * registration_type UNAUTHORIZED_ABSENCE. Nhiều ngày (end_date) → BE tạo 1 đơn / ngày
+   * chung request_code, trả { results, skipped_dates }. Quá hạn → hỏi lý do như nghỉ phép.
+   */
+  async createUnpaidLeaveRequest(data: {
+    employee_id: number;
+    attendance_date: string;
+    end_date?: string;
+    expected_status: 'ABSENT' | 'HALF_DAY';
+    half_day_period?: 'MORNING' | 'AFTERNOON';
+    reason: string;
+  }): Promise<UnpaidLeaveCreateResult> {
+    const payload = { ...data, registration_type: UNPAID_LEAVE_REGISTRATION_TYPE, status: 'PENDING' };
+    const response = await withLateReason((late_reason) =>
+      managementApi.post('/api-hrm/registration-requests/', late_reason ? { ...payload, late_reason } : payload));
+    return response.data;
+  }
+
+  /** Xoá hẳn cả nhóm đơn Nghỉ không lương nhiều ngày (chung request_code). */
+  async deleteUnpaidLeaveGroup(requestCode: string): Promise<{ deleted_dates: string[]; skipped: any[] }> {
+    const response = await managementApi.post('/api-hrm/registration-requests/delete_group/', {
+      request_code: requestCode,
+    });
+    return response.data;
+  }
+
+  /**
    * Xóa đơn đăng ký công
    */
   async deleteRegistrationRequest(id: number): Promise<any> {
@@ -1066,6 +1093,14 @@ export interface AttendanceRankingEntry {
   computed_at: string | null;
 }
 
+// Đơn Nghỉ không lương (hrm/unpaid_leave.py ở BE) — mã loại đơn dùng chung với TA.
+export const UNPAID_LEAVE_REGISTRATION_TYPE = 'UNAUTHORIZED_ABSENCE';
+export const UNPAID_LEAVE_EVENT_TYPE = 'unauthorized_absence';
+
+export type UnpaidLeaveCreateResult =
+  | RegistrationRequest
+  | { results: RegistrationRequest[]; skipped_dates: string[] };
+
 // RegistrationRequest interface
 export interface RegistrationRequest {
   id: number;
@@ -1074,8 +1109,12 @@ export interface RegistrationRequest {
   employee_name: string;
   employee_id_code?: string;
   department_name?: string;
-  registration_type: 'OVERTIME' | 'EXTRA_HOURS' | 'NIGHT_SHIFT' | 'LIVE' | 'OFF_DUTY';
+  registration_type: 'OVERTIME' | 'EXTRA_HOURS' | 'NIGHT_SHIFT' | 'LIVE' | 'OFF_DUTY' | 'UNAUTHORIZED_ABSENCE';
   registration_type_display: string;
+  expected_status?: string;
+  half_day_period?: string;
+  start_date?: string;
+  end_date?: string;
   attendance_date: string;
   start_time: string | null;
   end_time: string | null;

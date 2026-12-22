@@ -18,7 +18,8 @@ const MY_DIRECT_REPORTS_SENTINEL = '__MY_DIRECT_REPORTS__';
 
 // Danh sách sub-filter — tách ra hằng số để dùng chung cho hàng chip "Chi tiết"
 // (trước đây 2 mảng này viết inline trong JSX của 2 khối riêng). Giữ đúng các
-// loại Alan đang có (Alan không có Nghỉ không phép / Đổi ca / Ca 2 như TA).
+// loại Alan đang có (Alan không có Đổi ca / Ca 2 như TA). "Nghỉ không lương"
+// (TB 0112/2026 §II.1) là đơn đăng ký UNAUTHORIZED_ABSENCE — hrm/unpaid_leave.py.
 const EXPLANATION_SUB_TYPES = [
   { value: 'LATE', label: 'Đi muộn' },
   { value: 'EARLY_LEAVE', label: 'Về sớm' },
@@ -33,6 +34,7 @@ const REGISTRATION_SUB_TYPES = [
   { value: 'NIGHT_SHIFT', label: 'Trực tối' },
   { value: 'LIVE', label: 'Live stream' },
   { value: 'OFF_DUTY', label: 'Vào/Ra trực' },
+  { value: 'UNAUTHORIZED_ABSENCE', label: 'Nghỉ không lương' },
 ];
 
 // Màu cho chip lọc loại đơn. PHẢI viết đủ chuỗi class tĩnh — trước đây dùng
@@ -605,6 +607,7 @@ const Approvals: React.FC = () => {
     LIVE: 'Live stream',
     LEAVE: 'Nghỉ phép tháng',
     OFF_DUTY: 'Vào/Ra trực',
+    UNAUTHORIZED_ABSENCE: 'Nghỉ không lương',
   };
 
   const getExplanationTypeLabel = (type: string): string => {
@@ -667,6 +670,8 @@ const Approvals: React.FC = () => {
           return { tableCls: 'bg-rose-50 text-rose-600 border-rose-100', mobileBg: 'bg-rose-500', iconPath: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z' };
         case 'OFF_DUTY':
           return { tableCls: 'bg-amber-50 text-amber-600 border-amber-100', mobileBg: 'bg-amber-500', iconPath: 'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1' };
+        case 'UNAUTHORIZED_ABSENCE':
+          return { tableCls: 'bg-rose-50 text-rose-700 border-rose-200', mobileBg: 'bg-rose-600', iconPath: 'M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636' };
         default:
           return { tableCls: 'bg-primary-50 text-primary-600 border-primary-100', mobileBg: 'bg-primary-500', iconPath: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' };
       }
@@ -1009,6 +1014,49 @@ const Approvals: React.FC = () => {
     setDeleteModalOpen(true);
   };
 
+  // --- Nghỉ không lương nhiều ngày (TB 0112/2026 §II.1) ---
+  // BE lưu mỗi ngày 1 bản ghi chung request_code; ở đây gộp lại thành 1 dòng để QLTT/HCNS
+  // duyệt / từ chối / xoá cả đơn 1 lần (trước đây duyệt từng ngày thì các ngày còn lại treo).
+  const isUnpaidLeaveItem = (item: any): boolean =>
+    !!item && ((item.event_type || '').toLowerCase() === 'unauthorized_absence'
+      || (item.registration_type || '').toUpperCase() === 'UNAUTHORIZED_ABSENCE');
+
+  const isUnpaidLeaveGroup = (item: any): boolean =>
+    !!item && Array.isArray(item._groupedIds) && item._groupedIds.length > 1 && !!item.request_code;
+
+  const groupUnpaidLeaveRange = (items: any[]): any[] => {
+    const out: any[] = [];
+    const byKey = new Map<string, any>();
+    for (const it of items) {
+      if (!isUnpaidLeaveItem(it) || !it.request_code) { out.push(it); continue; }
+      const key = `${it.request_code}|${it.status}|${it.direct_manager_approved ? 1 : 0}`;
+      const g = byKey.get(key);
+      if (!g) {
+        const first = { ...it, _groupedIds: [it.id], _groupedDates: [it.attendance_date] };
+        byKey.set(key, first);
+        out.push(first);
+      } else {
+        g._groupedIds.push(it.id);
+        g._groupedDates.push(it.attendance_date);
+      }
+    }
+    byKey.forEach(g => g._groupedDates.sort());
+    return out;
+  };
+
+  // "Thứ 2, 15/12/2026" hoặc "15/12/2026 → 19/12/2026 (5 ngày)" cho đơn gộp.
+  const formatItemDate = (item: any): string => {
+    const dates: string[] = item?._groupedDates || [];
+    if (dates.length > 1) {
+      return `${formatDate(dates[0])} → ${formatDate(dates[dates.length - 1])} (${dates.length} ngày)`;
+    }
+    const d = item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date;
+    return `${getDayOfWeek(d)}, ${formatDate(d)}`;
+  };
+
+  const describeSkippedDays = (skipped: { event_date: string; reason: string }[]): string =>
+    'Một số ngày không xử lý được:\n' + skipped.map(s => `• ${formatDate(s.event_date)}: ${s.reason}`).join('\n');
+
   // --- Confirm Actions (API Calls) ---
   const confirmAction = async () => {
     if (!targetItem) return;
@@ -1021,6 +1069,8 @@ const Approvals: React.FC = () => {
       const isApprove = actionType === 'APPROVE';
 
       const note = approvalNote || (isApprove ? 'Đã duyệt' : 'Đã từ chối');
+      // Ngày trong nhóm Nghỉ không lương BE bỏ qua (chốt công, đã xử lý...) — báo lại sau.
+      let groupSkipped: { event_date: string; reason: string }[] = [];
 
       // Kiểm tra HR cần chọn target_credit cho INSUFFICIENT_HOURS
       const itemData = targetItem.data || targetItem;
@@ -1039,6 +1089,9 @@ const Approvals: React.FC = () => {
       if (isApprove) {
         if (targetItem._itemType === 'WORK_FINALIZATION') {
           await workFinalizationApprovalService.approve(targetItem.id, { note });
+        } else if (isUnpaidLeaveGroup(targetItem)) {
+          const res = await approvalService.approveUnpaidLeaveGroup(targetItem.request_code, note);
+          groupSkipped = res?.skipped || [];
         } else if (isRegistration || targetItem._itemType === 'OVERTIME') {
           await approvalService.approveRegistrationRequest(targetItem.id, note);
         } else if (isOnlineWork) {
@@ -1055,6 +1108,9 @@ const Approvals: React.FC = () => {
       } else {
         if (targetItem._itemType === 'WORK_FINALIZATION') {
           await workFinalizationApprovalService.reject(targetItem.id, { note });
+        } else if (isUnpaidLeaveGroup(targetItem)) {
+          const res = await approvalService.rejectUnpaidLeaveGroup(targetItem.request_code, note);
+          groupSkipped = res?.skipped || [];
         } else if (isRegistration || targetItem._itemType === 'OVERTIME') {
           await approvalService.rejectRegistrationRequest(targetItem.id, note);
         } else if (isOnlineWork) {
@@ -1070,6 +1126,10 @@ const Approvals: React.FC = () => {
       setTargetItem(null);
       setApprovalNote('');
       fetchAllData(true); // Forced refresh to update all stats counts after action
+      if (groupSkipped.length > 0) {
+        setErrorMessage(describeSkippedDays(groupSkipped));
+        setErrorModalOpen(true);
+      }
     } catch (error: any) {
       console.error(`Error ${actionType}:`, error);
       const data = error.response?.data;
@@ -1106,8 +1166,12 @@ const Approvals: React.FC = () => {
       const isRegistration = targetItem._itemType === 'REGISTRATION';
       const isOnlineWork = targetItem._itemType === 'ONLINE_WORK';
 
+      let groupSkipped: { event_date: string; reason: string }[] = [];
       if (isOnlineWork) {
         await approvalService.deleteOnlineWorkRequest(targetItem.id);
+      } else if (isUnpaidLeaveGroup(targetItem)) {
+        const res = await attendanceService.deleteUnpaidLeaveGroup(targetItem.request_code);
+        groupSkipped = res?.skipped || [];
       } else if (isRegistration || targetItem._itemType === 'OVERTIME') {
         await approvalService.deleteRegistrationRequest(targetItem.id);
       } else if (targetItem._itemType === 'LEAVE') {
@@ -1119,6 +1183,10 @@ const Approvals: React.FC = () => {
       setDeleteModalOpen(false);
       setTargetItem(null);
       fetchAllData(true);
+      if (groupSkipped.length > 0) {
+        setErrorMessage(describeSkippedDays(groupSkipped));
+        setErrorModalOpen(true);
+      }
     } catch (error: any) {
       console.error('Error deleting:', error);
       const msg = error.response?.data?.error || error.response?.data?.detail || 'Xóa thất bại';
@@ -1350,7 +1418,8 @@ const Approvals: React.FC = () => {
         calls.push({ items: explanations, promise: approvalService.smartBulkApproveAttendanceExplanations(explanations.map(i => i.id), note) });
       }
       if (leaveRequests.length > 0) calls.push({ items: leaveRequests, promise: approvalService.bulkApproveMonthlyLeaveRequests(leaveRequests.map(i => i.id), note) });
-      if (registrations.length > 0) calls.push({ items: registrations, promise: approvalService.bulkApproveRegistrationRequests(registrations.map(i => i.id), note) });
+      // Nghỉ không lương nhiều ngày hiển thị gộp 1 dòng → gửi đủ id từng ngày (_groupedIds).
+      if (registrations.length > 0) calls.push({ items: registrations, promise: approvalService.bulkApproveRegistrationRequests(registrations.flatMap(i => i._groupedIds || [i.id]), note) });
       if (onlineWorks.length > 0) calls.push({ items: onlineWorks, promise: approvalService.bulkApproveOnlineWorkRequests(onlineWorks.map(i => i.id), note) });
 
 
@@ -1367,7 +1436,7 @@ const Approvals: React.FC = () => {
         (res.errors || []).forEach((e: any) => {
           // Bị chặn có lý do rõ ràng: quá hạn duyệt (chế độ chặn cứng) / vượt hạn mức tăng ca tháng.
           if (e?.code !== 'APPROVE_DEADLINE_PASSED' && e?.code !== 'OVERTIME_LIMIT_EXCEEDED') return;
-          const item = calls[idx].items.find(i => i.id === e.id);
+          const item = calls[idx].items.find(i => i.id === e.id || (i._groupedIds || []).includes(e.id));
           if (item) blockedItems.push({ ...item, _blockedReason: e.error });
         });
       });
@@ -1909,7 +1978,7 @@ const Approvals: React.FC = () => {
       });
     }
 
-    return all;
+    return groupUnpaidLeaveRange(all);
   };
 
   // 4. Sort by created_at ascending (FCFS: đơn gửi trước hiện trước)
@@ -2842,7 +2911,7 @@ const Approvals: React.FC = () => {
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap">
                                                       <div className="text-sm font-semibold text-gray-700">
-                                                        {getDayOfWeek(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}, {formatDate(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}
+                                                        {formatItemDate(item)}
                                                       </div>
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap">
@@ -2859,6 +2928,13 @@ const Approvals: React.FC = () => {
                                                         {item._itemType === 'REGISTRATION' && calculateDuration(item.start_time, item.end_time) && (
                                                           <span className="text-xs font-medium text-primary-600 bg-primary-50 px-2 py-0.5 rounded border border-primary-100 w-fit">
                                                             {calculateDuration(item.start_time, item.end_time)}
+                                                          </span>
+                                                        )}
+                                                        {isUnpaidLeaveItem(item) && (
+                                                          <span className="text-xs font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-100 w-fit">
+                                                            {item.expected_status === 'HALF_DAY'
+                                                              ? (item.half_day_period === 'AFTERNOON' ? 'Nghỉ buổi chiều' : 'Nghỉ buổi sáng')
+                                                              : 'Nghỉ cả ngày'}
                                                           </span>
                                                         )}
                                                         {item.explanation_type === 'INCOMPLETE_ATTENDANCE' && (
@@ -2983,7 +3059,7 @@ const Approvals: React.FC = () => {
                                                       <div className="shrink-0">{getStatusBadge(item, true)}</div>
                                                     </div>
                                                     <p className="mt-0.5 text-xs text-gray-500 truncate">
-                                                      {`${getDayOfWeek(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}, ${formatDate(item.attendance_date || item.registration_date || item.work_date || item.start_date || item.date)}`}
+                                                      {formatItemDate(item)}
                                                       {item._itemType === 'REGISTRATION' && calculateDuration(item.start_time, item.end_time)
                                                         ? ` · ${calculateDuration(item.start_time, item.end_time)}` : ''}
                                                       {item.employee_name ? ` · ${item.employee_name}` : ''}
@@ -3774,13 +3850,28 @@ const Approvals: React.FC = () => {
                           /* Online Work / Registration specifics */
                           <>
                             <div className="flex justify-between items-center py-2.5 border-b border-gray-50">
-                              <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Ngày thực hiện</span>
+                              <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">
+                                {isUnpaidLeaveItem(selectedOnlineWorkRequest) ? 'Ngày nghỉ' : 'Ngày thực hiện'}
+                              </span>
                               <span className="text-sm font-semibold text-gray-700">
-                                {formatDate(selectedOnlineWorkRequest.work_date || selectedOnlineWorkRequest.attendance_date || selectedOnlineWorkRequest.registration_date || selectedOnlineWorkRequest.event_date)}
+                                {(selectedOnlineWorkRequest._groupedDates || []).length > 1
+                                  ? formatItemDate(selectedOnlineWorkRequest)
+                                  : formatDate(selectedOnlineWorkRequest.work_date || selectedOnlineWorkRequest.attendance_date || selectedOnlineWorkRequest.registration_date || selectedOnlineWorkRequest.event_date)}
                               </span>
                             </div>
+                            {/* Nghỉ không lương: cả ngày / buổi sáng / buổi chiều (không có giờ bắt đầu/kết thúc) */}
+                            {isUnpaidLeaveItem(selectedOnlineWorkRequest) && (
+                              <div className="flex justify-between items-center py-2.5 border-b border-gray-50 gap-4">
+                                <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Hình thức nghỉ</span>
+                                <span className="text-sm font-semibold text-rose-700 bg-rose-50 px-3 py-1.5 rounded-full border border-rose-100 whitespace-nowrap">
+                                  {selectedOnlineWorkRequest.expected_status === 'HALF_DAY'
+                                    ? (selectedOnlineWorkRequest.half_day_period === 'AFTERNOON' ? 'Nghỉ buổi chiều' : 'Nghỉ buổi sáng')
+                                    : 'Nghỉ cả ngày'}
+                                </span>
+                              </div>
+                            )}
                             {/* Giờ bắt đầu / Giờ kết thúc / Tổng thời gian — luôn hiện cho REGISTRATION */}
-                            {(selectedOnlineWorkRequest._itemType === 'REGISTRATION' || selectedOnlineWorkRequest._itemType === 'OVERTIME') && (
+                            {(selectedOnlineWorkRequest._itemType === 'REGISTRATION' || selectedOnlineWorkRequest._itemType === 'OVERTIME') && !isUnpaidLeaveItem(selectedOnlineWorkRequest) && (
                               <>
                                 <div className="flex justify-between items-center py-2.5 border-b border-gray-50 gap-4">
                                   <span className="text-sm font-bold text-gray-400 uppercase tracking-tight shrink-0 whitespace-nowrap">Giờ bắt đầu</span>
