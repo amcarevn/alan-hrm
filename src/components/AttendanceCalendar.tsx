@@ -221,6 +221,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       case 'LIVESTREAM':
         return 'livestream';
       case 'OFF_DUTY': return 'ra trực';
+      case 'UNAUTHORIZED_ABSENCE': return 'nghỉ không lương';
       default: return 'đơn';
     }
   };
@@ -236,6 +237,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       case 'LATE_EARLY': return 'green';
       case 'FORGOT_CC': return 'green'; // Use green instead of purple for forgot clocking
       case 'LEAVE': return 'gray';
+      case 'UNPAID_LEAVE': return 'rose';
       case 'HOLIDAY': return 'blue';
       default: return 'default';
     }
@@ -363,7 +365,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         const approvedRegistrations = registrations
           .filter((r: any) => {
             const t = (r.event_type || '').toUpperCase();
-            return ['OVERTIME', 'EXTRA_HOURS', 'NIGHT_SHIFT', 'LIVE', 'LIVESTREAM', 'ONLINE_WORK', 'OFF_DUTY'].includes(t) && r.data?.status === 'APPROVED';
+            return ['OVERTIME', 'EXTRA_HOURS', 'NIGHT_SHIFT', 'LIVE', 'LIVESTREAM', 'ONLINE_WORK', 'OFF_DUTY', 'UNAUTHORIZED_ABSENCE'].includes(t) && r.data?.status === 'APPROVED';
           })
           .map((r: any) => r);
 
@@ -375,7 +377,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         const hasApprovedRegistration = approvedRegistrations.length > 0;
         const pendingRequests = registrations.filter((r: any) => {
           const t = (r.event_type || '').toUpperCase();
-          return ['EXPLANATION', 'OVERTIME', 'EXTRA_HOURS', 'NIGHT_SHIFT', 'LIVE', 'LIVESTREAM', 'ONLINE_WORK', 'LEAVE', 'OFF_DUTY'].includes(t) &&
+          return ['EXPLANATION', 'OVERTIME', 'EXTRA_HOURS', 'NIGHT_SHIFT', 'LIVE', 'LIVESTREAM', 'ONLINE_WORK', 'LEAVE', 'OFF_DUTY', 'UNAUTHORIZED_ABSENCE'].includes(t) &&
                  r.data?.status === 'PENDING';
         });
 
@@ -568,6 +570,11 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       return 'bg-blue-50 text-blue-600 ring-1 ring-blue-200 animate-pulse font-medium';
     }
 
+    // Ngày nghỉ không lương đã duyệt (BE day_status UNPAID_LEAVE) — màu hồng đỏ riêng
+    if (day.day_status === 'UNPAID_LEAVE') {
+      return 'bg-rose-100 text-rose-700 ring-1 ring-rose-300 font-medium';
+    }
+
     // Priority 2: Approved requests
     // Ưu tiên: Ra trực → màu xanh lá
     const hasApprovedOffDuty = (day.approvedRegistrations || []).some((r: any) => (r.event_type || '').toUpperCase() === 'OFF_DUTY');
@@ -640,6 +647,11 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         return `Chờ duyệt đơn ${pendingTypes.join(', ')}`;
       }
       return 'Chờ duyệt đơn';
+    }
+
+    // Nghỉ không lương đã duyệt: "Nghỉ không lương" / "(sáng)" / "(chiều)" theo BE
+    if (day.day_status === 'UNPAID_LEAVE' && day.status_badge) {
+      return day.status_badge;
     }
 
     // Nếu có đơn đã duyệt, hiển thị chi tiết duyệt đơn gì
@@ -763,6 +775,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       ONLINE_WORK:{ title: 'Làm việc online',   icon: '💻', color: 'teal'  },
       LEAVE:      { title: 'Nghỉ phép tháng',   icon: '📅', color: 'green'  },
       OFF_DUTY:   { title: 'Ra trực',           icon: '🏃', color: 'green'  },
+      UNAUTHORIZED_ABSENCE: { title: 'Nghỉ không lương', icon: '🚫', color: 'red' },
     };
     return typeMap[regType] || { title: 'Đơn', icon: '📄', color: 'gray' };
   };
@@ -837,7 +850,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       const t = (r.event_type || '').toUpperCase();
       return [
         'EXPLANATION','OVERTIME','EXTRA_HOURS','NIGHT_SHIFT',
-        'LIVE','LIVESTREAM','ONLINE_WORK','LEAVE','OFF_DUTY',
+        'LIVE','LIVESTREAM','ONLINE_WORK','LEAVE','OFF_DUTY','UNAUTHORIZED_ABSENCE',
       ].includes(t);
     });
 
@@ -1095,7 +1108,15 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                             {data.hours && (
                               <p><span className="font-semibold text-gray-700">Số giờ:</span> {data.hours}h</p>
                             )}
-                            {data.expected_status && (
+                            {(reg.event_type || '').toLowerCase() === 'unauthorized_absence' ? (
+                              <p><span className="font-semibold text-gray-700">Hình thức:</span>{' '}
+                                {data.expected_status === 'HALF_DAY'
+                                  ? (data.half_day_period === 'AFTERNOON' ? 'Nghỉ buổi chiều' : 'Nghỉ buổi sáng')
+                                  : data.start_date && data.end_date && data.start_date !== data.end_date
+                                    ? `Nghỉ cả ngày (${data.start_date.split('-').reverse().join('/')} – ${data.end_date.split('-').reverse().join('/')})`
+                                    : 'Nghỉ cả ngày'}
+                              </p>
+                            ) : data.expected_status && (
                               <p><span className="font-semibold text-gray-700">Hình thức:</span>{' '}
                                 {({
                                   PRESENT:              'Đủ công',

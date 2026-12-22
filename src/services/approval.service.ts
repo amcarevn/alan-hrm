@@ -269,7 +269,26 @@ class ApprovalService {
     }
   }
 
-  // Từ chối registration request
+  // Nghỉ không lương nhiều ngày (TB 0112/2026 §II.1): mỗi ngày là 1 bản ghi chung request_code
+  // → duyệt / từ chối / xoá CẢ NHÓM 1 lần (hrm/registration_views.py approve_group...). Ngày không
+  // xử lý được (chốt công, đã xử lý...) BE trả trong `skipped` kèm lý do.
+  async approveUnpaidLeaveGroup(requestCode: string, note?: string): Promise<{ approved_dates: string[]; skipped: { event_date: string; reason: string }[] }> {
+    const response = await managementApi.post('/api-hrm/registration-requests/approve_group/', {
+      request_code: requestCode,
+      approval_note: note || '',
+    });
+    return response.data;
+  }
+
+  async rejectUnpaidLeaveGroup(requestCode: string, note?: string): Promise<{ rejected_dates: string[]; skipped: { event_date: string; reason: string }[] }> {
+    const response = await managementApi.post('/api-hrm/registration-requests/reject_group/', {
+      request_code: requestCode,
+      approval_note: note || '',
+    });
+    return response.data;
+  }
+
+  // Xoá registration request
   async deleteRegistrationRequest(requestId: number): Promise<void> {
     try {
       await managementApi.delete(`/api-hrm/registration-requests/${requestId}/`);
@@ -473,7 +492,8 @@ class ApprovalService {
         online_work_requests.push(item);
       } else if (
         eventType === 'overtime' || eventType === 'extrahours' || eventType === 'nightshift' ||
-        eventType === 'live' || eventType === 'offduty' || eventType === 'requestapproval'
+        eventType === 'live' || eventType === 'offduty' || eventType === 'requestapproval' ||
+        eventType === 'unauthorizedabsence'  // Nghỉ không lương — đơn đăng ký UNAUTHORIZED_ABSENCE
       ) {
         // API trả về event_type: "overtime", "extra_hours", "night_shift", "live", "off_duty", "request_approval"
         registration_requests.push(item);

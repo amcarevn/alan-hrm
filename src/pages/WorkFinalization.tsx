@@ -749,6 +749,8 @@ const WorkFinalization: React.FC = () => {
     if (item.day_type === 'L') return 'L';
     if (item.day_type === 'P') return c ? `${c} P` : '';
     if (item.day_type === 'OLW') return c ? `${c} OLW` : '';
+    // Nghỉ không lương: cả ngày → "KL"; nửa ngày → "0.5 KL" (nửa còn lại đi làm).
+    if (item.day_type === 'KL') return c ? `${c} KL` : 'KL';
     if (c > 0) return String(c);
     return '';
   };
@@ -788,6 +790,7 @@ const WorkFinalization: React.FC = () => {
       const FILL_P = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFFFF3E0' } };
       const FILL_OL = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFE0F7FA' } };
       const FILL_L = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFE3F2FD' } };
+      const FILL_KL = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFFCE4EC' } };
 
       // Build headers
       const dayLabels = pivotDayHeaders.map((h) => h.label);
@@ -822,7 +825,7 @@ const WorkFinalization: React.FC = () => {
           tong: rec.tong_cong,
         };
         (rec.daily_summary || []).forEach((d, i) => {
-          if (d.day_type === 'L') {
+          if (d.day_type === 'L' || d.day_type === 'KL') {
             rowData[`d${i + 1}`] = d.work_credit > 0 ? d.work_credit : 0;
           } else {
             rowData[`d${i + 1}`] = d.work_credit > 0 ? d.work_credit : null;
@@ -847,6 +850,9 @@ const WorkFinalization: React.FC = () => {
           } else if (d.day_type === 'L') {
             cell.fill = FILL_L;
             cell.numFmt = '"L"';
+          } else if (d.day_type === 'KL') {
+            cell.fill = FILL_KL;
+            cell.numFmt = '0.## "KL";-0.## "KL";"KL"';
           }
         });
       });
@@ -1809,6 +1815,7 @@ const WorkFinalization: React.FC = () => {
                             d.day_type === 'P' ? 'bg-amber-50 text-amber-700 font-medium'
                             : d.day_type === 'OLW' ? 'bg-primary-50 text-primary-700 font-medium'
                             : d.day_type === 'L' ? 'bg-primary-50 text-primary-600 font-medium'
+                            : d.day_type === 'KL' ? 'bg-rose-50 text-rose-700 font-medium'
                             : d.is_weekend && !creditStr ? 'bg-gray-100 text-gray-400'
                             : d.work_credit >= 1 ? 'text-emerald-700 font-medium'
                             : d.work_credit > 0 ? 'text-amber-600 font-medium'

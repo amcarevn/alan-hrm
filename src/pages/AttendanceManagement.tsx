@@ -7,6 +7,7 @@ import {
   attendanceService,
   AttendanceRecord,
   AttendanceEvent,
+  UNPAID_LEAVE_EVENT_TYPE,
 } from '../services/attendance.service';
 
 import {
@@ -159,6 +160,7 @@ const AttendanceManagement: React.FC = () => {
     NIGHT_SHIFT: 'Đơn đăng ký trực tối',
     LIVE: 'Đơn đăng ký Live',
     LEAVE: 'Đơn nghỉ phép tháng',
+    UNAUTHORIZED_ABSENCE: 'Đơn nghỉ không lương',
     ONLINE_WORK: 'Đơn làm việc online',
     OFF_DUTY: 'Đơn đăng ký Vào/Ra trực',
     ABSENT: 'Vắng mặt',
@@ -185,6 +187,7 @@ const AttendanceManagement: React.FC = () => {
     | 'explanation'
     | 'registration'
     | 'monthly_leave'
+    | 'unpaid_leave'
     | 'online_work'
     | null;
   type ExplanationReason =
@@ -203,6 +206,8 @@ const AttendanceManagement: React.FC = () => {
   const [selectedContext, setSelectedContext] = useState<ContextType>(null);
   const [selectedReason, setSelectedReason] = useState<ReasonType>(null);
   const [formNote, setFormNote] = useState('');
+  // Nghỉ không lương cả ngày: nghỉ liền tới ngày này ('' = chỉ 1 ngày).
+  const [unpaidLeaveEndDate, setUnpaidLeaveEndDate] = useState('');
 
   // Overtime (Tăng ca) state
   const [overtimeStartTime, setOvertimeStartTime] = useState('');
@@ -296,6 +301,8 @@ const AttendanceManagement: React.FC = () => {
     if (selectedContext === 'explanation') return true;
     // Monthly leave doesn't need time validation
     if (selectedContext === 'monthly_leave') return true;
+    // Nghỉ không lương: chỉ kiểm tra khoảng ngày (cả ngày, tối đa 31 ngày)
+    if (selectedContext === 'unpaid_leave') return isUnpaidLeaveRangeValid();
     // Online work form note is validated later or is optional
     if (selectedContext === 'online_work') return true;
 
@@ -413,12 +420,75 @@ const AttendanceManagement: React.FC = () => {
       { id: 'full_day', label: 'Nghỉ cả ngày', icon: 'calendar' },
     ];
 
+  // Nghỉ không lương (TB 0112/2026/TB-ELANI mục II.1): cùng lựa chọn buổi như nghỉ phép tháng,
+  // không giới hạn lượt; cả ngày thì chọn được nghỉ liền nhiều ngày.
+  const unpaidLeaveReasons = monthlyLeaveReasons;
+  const UNPAID_LEAVE_MAX_DAYS = 31;
+
+  const reasonsForContext = (context: ContextType): { id: string; label: string; icon: string }[] =>
+    context === 'explanation'
+      ? explanationReasons
+      : context === 'registration'
+        ? registrationReasons
+        : context === 'monthly_leave'
+          ? monthlyLeaveReasons
+          : context === 'unpaid_leave'
+            ? unpaidLeaveReasons
+            : onlineWorkReasons;
+
+  // Ngày yyyy-mm-dd của ô lịch đang chọn.
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : '';
+
+  const addDaysIso = (iso: string, days: number) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + days);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+
+  const isUnpaidLeaveRangeValid = () => {
+    if (selectedReason !== 'full_day' || !unpaidLeaveEndDate) return true;
+    return unpaidLeaveEndDate >= selectedDateStr
+      && unpaidLeaveEndDate <= addDaysIso(selectedDateStr, UNPAID_LEAVE_MAX_DAYS - 1);
+  };
+
+  // Buổi đã có đơn Nghỉ không lương (chờ duyệt / đã duyệt) trong ngày đang chọn.
+  const unpaidLeavePeriodsOfDay = (): Set<string> => {
+    const periods = new Set<string>();
+    (selectedDayData?.registrations || []).forEach((r: any) => {
+      if ((r.event_type || '').toLowerCase() !== UNPAID_LEAVE_EVENT_TYPE) return;
+      if (!['APPROVED', 'PENDING'].includes((r.status || '').toUpperCase())) return;
+      const d = r.data || {};
+      const half = (d.half_day_period || '').toUpperCase();
+      if (d.expected_status === 'HALF_DAY' && (half === 'MORNING' || half === 'AFTERNOON')) {
+        periods.add(half === 'MORNING' ? 'morning' : 'afternoon');
+      } else {
+        periods.add('morning');
+        periods.add('afternoon');
+      }
+    });
+    return periods;
+  };
+
+  // Lỗi BE dạng { field: ["..."] } / { error } → 1 câu để báo.
+  const firstApiError = (data: any): string | null => {
+    if (!data) return null;
+    if (typeof data === 'string') return data;
+    if (data.error || data.detail || data.message) return data.error || data.detail || data.message;
+    for (const value of Object.values(data)) {
+      if (Array.isArray(value) && value.length) return String(value[0]);
+      if (typeof value === 'string') return value;
+    }
+    return null;
+  };
+
   // Handle context selection
   const handleContextSelect = (context: ContextType) => {
     setSelectedContext(context);
     setSelectedReason(null); // Reset reason when context changes
     // Move to step 2 for contexts that have sub-reasons (including monthly_leave now)
-    if (context && (context === 'explanation' || context === 'registration' || context === 'online_work' || context === 'monthly_leave')) {
+    if (context && (context === 'explanation' || context === 'registration' || context === 'online_work' || context === 'monthly_leave' || context === 'unpaid_leave')) {
       setCurrentStep(2);
     }
   };
@@ -477,6 +547,7 @@ const AttendanceManagement: React.FC = () => {
     setSelectedContext(null);
     setSelectedReason(null);
     setFormNote('');
+    setUnpaidLeaveEndDate('');
     setOvertimeStartTime('');
     setOvertimeEndTime('');
     setOvertimeObjective('');
@@ -1208,6 +1279,39 @@ const AttendanceManagement: React.FC = () => {
           showNotify('error', 'Lỗi gửi đơn', errorMessage);
           return;
         }
+      } else if (selectedContext === 'unpaid_leave') {
+        // Nghỉ không lương (TB 0112/2026/TB-ELANI mục II.1) — BE tự chặn trùng buổi, tính hạn
+        // như nghỉ phép (quá hạn → hỏi lý do), nhiều ngày thì bỏ qua ngày đã có đơn.
+        const isHalf = selectedReason === 'morning' || selectedReason === 'afternoon';
+        const endDate = !isHalf && unpaidLeaveEndDate && unpaidLeaveEndDate > dateStr ? unpaidLeaveEndDate : undefined;
+        try {
+          result = await attendanceService.createUnpaidLeaveRequest({
+            employee_id: currentEmployee.id,
+            attendance_date: dateStr,
+            ...(endDate ? { end_date: endDate } : {}),
+            expected_status: isHalf ? 'HALF_DAY' : 'ABSENT',
+            ...(isHalf ? { half_day_period: selectedReason === 'morning' ? 'MORNING' as const : 'AFTERNOON' as const } : {}),
+            reason: formNote.trim(),
+          });
+        } catch (error: any) {
+          if (error.response?.status === 423 && error.response?.data?.error === 'FINALIZATION_LOCKED') {
+            showNotify('error', 'Đã khóa chốt công', error.response.data.message || 'Tháng này đã đóng chốt công. Không thể tạo đơn.');
+          } else {
+            showNotify('error', 'Không gửi được đơn nghỉ không lương',
+              firstApiError(error.response?.data) || 'Gửi đơn thất bại. Vui lòng thử lại.');
+          }
+          return;
+        }
+        await refreshAllData();
+        const skipped: string[] = (result as any)?.skipped_dates || [];
+        const fmt = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
+        showNotify(
+          'success',
+          'Thành công',
+          skipped.length
+            ? `Đã gửi đơn nghỉ không lương. Bỏ qua ngày đã có đơn: ${skipped.map(fmt).join(', ')}.`
+            : 'Đơn nghỉ không lương đã được gửi thành công!'
+        );
       } else if (selectedContext === 'registration') {
         // Tách riêng logic xử lý cho từng loại đơn đăng ký để đảm bảo tính chính xác và thông báo rõ ràng
         if (selectedReason === 'overtime') {
@@ -2625,6 +2729,7 @@ const AttendanceManagement: React.FC = () => {
                             'explanation',
                             'online_work',
                             'off_duty',
+                            'unauthorized_absence',
                           ].includes(ev.event_type)
                         ) {
                           if (ev.data?.direct_manager_approved_by_name) {
@@ -2712,6 +2817,7 @@ const AttendanceManagement: React.FC = () => {
                         online_work: 'Đơn làm việc online',
                         off_duty: 'Đơn đăng ký Vào/Ra trực',
                         leave: 'Đơn nghỉ phép tháng',
+                        unauthorized_absence: 'Đơn nghỉ không lương',
                       };
                     const statusLabel: Record<string, string> = {
                       ...ATTENDANCE_STATUS_MAP,
@@ -2726,7 +2832,7 @@ const AttendanceManagement: React.FC = () => {
                     const isApproved = (ev: AttendanceEvent) => {
                       if (
                         (ev.event_type === 'explanation' ||
-                          ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty'].includes(ev.event_type) ||
+                          ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty', 'unauthorized_absence'].includes(ev.event_type) ||
                           ev.event_type === 'registration_approval') &&
                         ev.data?.status === 'APPROVED'
                       )
@@ -2742,7 +2848,7 @@ const AttendanceManagement: React.FC = () => {
                     const isRejected = (ev: AttendanceEvent) => {
                       if (
                         (ev.event_type === 'explanation' ||
-                          ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty', 'request_approval', 'registration_approval'].includes(ev.event_type)) &&
+                          ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty', 'unauthorized_absence', 'request_approval', 'registration_approval'].includes(ev.event_type)) &&
                         ev.data?.status === 'REJECTED'
                       )
                         return true;
@@ -2816,9 +2922,11 @@ const AttendanceManagement: React.FC = () => {
                                         ? 'bg-primary-100 text-primary-800'
                                         : ev.event_type === 'explanation' || (ev.event_type === 'explanation_approval' && (ev.recordStatus === 'LEAVE' || ev.data?.explanation_type === 'LEAVE'))
                                           ? 'bg-primary-100 text-primary-800'
-                                          : ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty'].includes(ev.event_type) || ev.event_type === 'registration_approval' || ev.event_type === 'request_approval'
-                                            ? 'bg-violet-100 text-violet-800'
-                                            : 'bg-gray-100 text-gray-800'
+                                          : ev.event_type === 'unauthorized_absence'
+                                            ? 'bg-rose-100 text-rose-800'
+                                            : ['overtime', 'extra_hours', 'night_shift', 'live', 'online_work', 'off_duty'].includes(ev.event_type) || ev.event_type === 'registration_approval' || ev.event_type === 'request_approval'
+                                              ? 'bg-violet-100 text-violet-800'
+                                              : 'bg-gray-100 text-gray-800'
                                         }`}
                                     >
                                       {(ev.event_type === 'explanation' || (ev.event_type === 'explanation_approval' && ev.data?.explanation_type))
@@ -2993,6 +3101,27 @@ const AttendanceManagement: React.FC = () => {
                                           {statusLabel[ev.data.status] ??
                                             ev.data.status}
                                         </p>
+                                      )}
+                                    </div>
+                                  )}
+                                  {ev.event_type === 'unauthorized_absence' && (
+                                    <div className="text-xs text-gray-600 space-y-0.5">
+                                      <p className="text-gray-900 font-medium">
+                                        {ev.data?.expected_status === 'HALF_DAY'
+                                          ? (ev.data?.half_day_period === 'AFTERNOON' ? 'Nghỉ buổi chiều' : 'Nghỉ buổi sáng')
+                                          : ev.data?.start_date && ev.data?.end_date && ev.data.start_date !== ev.data.end_date
+                                            ? `Nghỉ cả ngày (${ev.data.start_date.split('-').reverse().join('/')} – ${ev.data.end_date.split('-').reverse().join('/')})`
+                                            : 'Nghỉ cả ngày'}
+                                      </p>
+                                      {cleanedReason && <p>Lý do: {cleanedReason}</p>}
+                                      {ev.data?.is_late && (
+                                        <p className="text-amber-700">Quá hạn{ev.data?.late_reason ? ` — ${ev.data.late_reason}` : ''}</p>
+                                      )}
+                                      {ev.data?.status && ev.data.status !== 'APPROVED' && (
+                                        <p>Trạng thái: {statusLabel[ev.data.status] ?? ev.data.status}</p>
+                                      )}
+                                      {ev.data?.request_code && (
+                                        <p className="font-mono text-gray-500">{ev.data.request_code}</p>
                                       )}
                                     </div>
                                   )}
@@ -3327,6 +3456,34 @@ const AttendanceManagement: React.FC = () => {
                                 );
                               })()}
 
+                              {/* Card: Nghỉ không lương (TB 0112/2026/TB-ELANI mục II.1) — không giới hạn lượt */}
+                              {unpaidLeavePeriodsOfDay().size < 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleContextSelect('unpaid_leave')}
+                                  data-testid="unpaid-leave-card"
+                                  className={`group relative p-5 bg-white border-2 rounded-xl shadow-sm transition-all duration-200 text-left sm:col-span-2
+                                    ${selectedContext === 'unpaid_leave'
+                                      ? 'border-rose-500 ring-2 ring-rose-100'
+                                      : 'border-gray-200 hover:border-rose-400'
+                                    }`}
+                                >
+                                  <div className="flex items-start space-x-4">
+                                    <div className={`p-3 rounded-lg ${selectedContext === 'unpaid_leave' ? 'bg-rose-100' : 'bg-rose-50'}`}>
+                                      <svg className="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2zM10 14l4 4m0-4l-4 4" />
+                                      </svg>
+                                    </div>
+                                    <div className="flex-1">
+                                      <h4 className="text-base font-semibold text-gray-900">Nghỉ không lương</h4>
+                                      <p className="mt-1 text-sm text-gray-500">
+                                        Xin nghỉ không hưởng lương (nửa ngày, cả ngày hoặc nhiều ngày liền)
+                                      </p>
+                                    </div>
+                                  </div>
+                                </button>
+                              )}
+
                               {/* Card 4: Làm việc online — tạm ẩn */}
                               {/* {showOnlineWorkCard && (() => {
                                 const maxOnline = attendanceStats?.max_online_work_per_month || 3;
@@ -3383,22 +3540,24 @@ const AttendanceManagement: React.FC = () => {
                       (selectedContext === 'explanation' ||
                         selectedContext === 'registration' ||
                         selectedContext === 'monthly_leave' ||
+                        selectedContext === 'unpaid_leave' ||
                         selectedContext === 'online_work') && (
                         <div className="space-y-4 mb-6 animate-fadeIn">
                           <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                            {(selectedContext === 'monthly_leave' || selectedContext === 'online_work') ? 'Chọn ca' : 'Chọn lý do cụ thể'}
+                            {(selectedContext === 'monthly_leave' || selectedContext === 'unpaid_leave' || selectedContext === 'online_work') ? 'Chọn ca' : 'Chọn lý do cụ thể'}
                           </h3>
 
                           {/* Chip buttons - Render based on selected context */}
                           <div className="flex flex-wrap gap-3">
                             {(() => {
-                              const reasons: any[] = selectedContext === 'explanation'
-                                ? explanationReasons
-                                : selectedContext === 'registration'
-                                  ? registrationReasons
-                                  : selectedContext === 'monthly_leave'
-                                    ? monthlyLeaveReasons
-                                    : onlineWorkReasons;
+                              const reasons: any[] = reasonsForContext(selectedContext);
+
+                              // Nghỉ không lương: ẩn buổi đã có đơn (chờ duyệt / đã duyệt)
+                              if (selectedContext === 'unpaid_leave') {
+                                const taken = unpaidLeavePeriodsOfDay();
+                                return reasons.filter(r =>
+                                  r.id === 'full_day' ? taken.size === 0 : !taken.has(r.id));
+                              }
 
                               // Hiện toàn bộ lý do giải trình, chỉ ẩn nếu đã có đơn cùng loại được PHÊ DUYỆT
                               if (selectedContext === 'explanation') {
@@ -4546,6 +4705,61 @@ const AttendanceManagement: React.FC = () => {
                         </div>
                       )}
 
+                    {/* === Nghỉ không lương: đến ngày (cả ngày) + lý do === */}
+                    {selectedContext === 'unpaid_leave' &&
+                      selectedReason && (
+                        <div className="space-y-4 mb-6 animate-fadeIn">
+                          {selectedReason === 'full_day' && (
+                            <div className="space-y-2">
+                              <label
+                                htmlFor="unpaid-leave-end-date"
+                                className="block text-sm font-semibold text-gray-700 uppercase tracking-wide"
+                              >
+                                Nghỉ liền đến ngày (không bắt buộc)
+                              </label>
+                              <input
+                                id="unpaid-leave-end-date"
+                                type="date"
+                                value={unpaidLeaveEndDate}
+                                min={selectedDateStr}
+                                max={selectedDateStr ? addDaysIso(selectedDateStr, UNPAID_LEAVE_MAX_DAYS - 1) : undefined}
+                                onChange={(e) => setUnpaidLeaveEndDate(e.target.value)}
+                                className="block w-full sm:w-60 rounded-xl border-2 border-gray-200 shadow-sm focus:border-rose-500 focus:ring-rose-500 sm:text-sm p-2.5"
+                              />
+                              {!isUnpaidLeaveRangeValid() ? (
+                                <p className="text-xs text-red-600">
+                                  Ngày kết thúc phải từ ngày đang chọn, tối đa {UNPAID_LEAVE_MAX_DAYS} ngày liền.
+                                </p>
+                              ) : (
+                                <p className="text-xs text-gray-500">
+                                  Bỏ trống nếu chỉ nghỉ 1 ngày. Nghỉ nhiều ngày: mỗi ngày là 1 đơn, quản lý duyệt cả nhóm.
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          <div className="space-y-2">
+                            <label
+                              htmlFor="unpaid-leave-note"
+                              className="block text-sm font-semibold text-gray-700 uppercase tracking-wide"
+                            >
+                              Lý do nghỉ (bắt buộc)
+                            </label>
+                            <textarea
+                              id="unpaid-leave-note"
+                              rows={3}
+                              value={formNote}
+                              onChange={(e) => setFormNote(e.target.value)}
+                              placeholder="Nhập lý do xin nghỉ không lương..."
+                              className="block w-full rounded-xl border-2 border-gray-200 shadow-sm focus:border-rose-500 focus:ring-rose-500 sm:text-sm p-3 transition-colors duration-200 resize-none"
+                            />
+                          </div>
+                          <p className="text-xs text-gray-500">
+                            Ngày nghỉ không lương không được tính công. Hạn tạo đơn như đơn nghỉ phép; tạo
+                            quá hạn sẽ phải nhập lý do và đơn được gắn nhãn "Quá hạn".
+                          </p>
+                        </div>
+                      )}
+
 
 
                     {/* === Detailed Options for Incomplete Attendance === */}
@@ -4795,6 +5009,7 @@ const AttendanceManagement: React.FC = () => {
                       ((selectedContext === 'explanation' ||
                         selectedContext === 'registration' ||
                         selectedContext === 'monthly_leave' ||
+                        selectedContext === 'unpaid_leave' ||
                         selectedContext === 'online_work') &&
                         !selectedReason) ||
                       !isRegistrationTimeValid() ||
@@ -4872,27 +5087,24 @@ const AttendanceManagement: React.FC = () => {
                                 ? 'Đơn đăng ký'
                                 : selectedContext === 'monthly_leave'
                                   ? 'Nghỉ phép tháng'
-                                  : selectedContext === 'online_work'
-                                    ? 'Làm việc online'
-                                    : ''}
+                                  : selectedContext === 'unpaid_leave'
+                                    ? 'Nghỉ không lương'
+                                    : selectedContext === 'online_work'
+                                      ? 'Làm việc online'
+                                      : ''}
                           </strong>
                           {(selectedContext === 'explanation' ||
                             selectedContext === 'registration' ||
                             selectedContext === 'monthly_leave' ||
+                            selectedContext === 'unpaid_leave' ||
                             selectedContext === 'online_work') &&
                             selectedReason && (
                               <>
                                 {' - '}
-                                {
-                                  (selectedContext === 'explanation'
-                                    ? explanationReasons
-                                    : selectedContext === 'registration'
-                                      ? registrationReasons
-                                      : selectedContext === 'monthly_leave'
-                                        ? monthlyLeaveReasons
-                                        : onlineWorkReasons
-                                  ).find((r: any) => r.id === selectedReason)?.label
-                                }
+                                {reasonsForContext(selectedContext).find((r: any) => r.id === selectedReason)?.label}
+                                {selectedContext === 'unpaid_leave' && selectedReason === 'full_day'
+                                  && unpaidLeaveEndDate && unpaidLeaveEndDate > selectedDateStr
+                                  && ` đến ${unpaidLeaveEndDate.split('-').reverse().join('/')}`}
                               </>
                             )}
                         </span>
@@ -4972,7 +5184,9 @@ const AttendanceManagement: React.FC = () => {
                             ? 'Đăng ký'
                             : selectedContext === 'monthly_leave'
                               ? 'Nghỉ phép tháng'
-                              : 'Làm online'}
+                              : selectedContext === 'unpaid_leave'
+                                ? 'Nghỉ không lương'
+                                : 'Làm online'}
                       </span>
                     </div>
 
@@ -4998,16 +5212,10 @@ const AttendanceManagement: React.FC = () => {
                           </span>
                         </div>
                         <span className="text-sm font-semibold text-violet-700">
-                          {
-                            (selectedContext === 'explanation'
-                              ? explanationReasons
-                              : selectedContext === 'registration'
-                                ? registrationReasons
-                                : selectedContext === 'monthly_leave'
-                                  ? monthlyLeaveReasons
-                                  : onlineWorkReasons
-                            ).find((r: any) => r.id === selectedReason)?.label
-                          }
+                          {reasonsForContext(selectedContext).find((r: any) => r.id === selectedReason)?.label}
+                          {selectedContext === 'unpaid_leave' && selectedReason === 'full_day'
+                            && unpaidLeaveEndDate && unpaidLeaveEndDate > selectedDateStr
+                            && ` đến ${unpaidLeaveEndDate.split('-').reverse().join('/')}`}
                         </span>
                       </div>
                     )}
@@ -5331,6 +5539,9 @@ const AttendanceManagement: React.FC = () => {
                               if (item._type === 'registration' && item.registration_type === 'OFF_DUTY') {
                                 return { label: 'Đăng ký Vào/Ra trực', bg: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20' };
                               }
+                              if (item._type === 'registration' && item.registration_type === 'UNAUTHORIZED_ABSENCE') {
+                                return { label: 'Nghỉ không lương', bg: 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20' };
+                              }
                               return ({
                                 explanation: { label: 'Giải trình', bg: 'bg-primary-50 text-primary-700 ring-1 ring-primary-600/20' },
                                 registration: { label: 'Đăng ký', bg: 'bg-amber-50 text-amber-700 ring-1 ring-amber-600/20' },
@@ -5394,7 +5605,7 @@ const AttendanceManagement: React.FC = () => {
                                         'Đi muộn', 'Về sớm', 'Quên chấm công', 'Đi công tác', 'Ngày đầu đi làm',
                                         'Đăng ký tăng ca', 'Đăng ký làm thêm giờ', 'Đăng ký trực tối', 'Đăng ký Live',
                                         'Tăng ca', 'Làm thêm giờ', 'Trực tối', 'Live',
-                                        'Làm việc online', 'Làm online', 'Nghỉ phép'
+                                        'Làm việc online', 'Làm online', 'Nghỉ không lương', 'Nghỉ phép'
                                       ].filter(Boolean);
 
                                       prefixes.sort((a, b) => b.length - a.length);

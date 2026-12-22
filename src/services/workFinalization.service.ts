@@ -6,7 +6,7 @@ export interface DailySummaryItem {
   weekday_label: string;
   is_weekend: boolean;
   work_credit: number;
-  day_type: '' | 'P' | 'OLW' | 'L';
+  day_type: '' | 'P' | 'OLW' | 'L' | 'KL';  // KL = Nghỉ không lương (TB 0112/2026 §II.1)
   holiday_name?: string | null;
 }
 
