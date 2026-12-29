@@ -36,8 +36,21 @@ import {
   HomeIcon,
   ComputerDesktopIcon,
   BanknotesIcon,
+  ChevronDownIcon,
 } from '@heroicons/react/24/outline';
 import { Employee, employeesAPI } from '@/utils/api';
+
+// Bảng quy định kỷ luật hiển thị cuối trang Chấm công (bảng trên máy tính, thẻ trên điện thoại).
+const DISCIPLINE_RULES: { nội_dung: string; xử_lý: string; ghi_chú: string }[] = [
+  { nội_dung: 'Quên chấm công (In-Out) nhưng không chứng minh được đi làm đúng giờ', xử_lý: 'Trừ 1.0 công làm việc', ghi_chú: '' },
+  { nội_dung: 'Quên chấm công (In-Out) nhưng chứng minh được đi làm đúng giờ (nhưng quá 3 lỗi giải trình/tháng)', xử_lý: 'Trừ 0.5 công làm việc', ghi_chú: '' },
+  { nội_dung: 'Đi muộn / Về sớm < 10 phút', xử_lý: '50.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
+  { nội_dung: 'Đi muộn / Về sớm 11 - 30 phút', xử_lý: '100.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
+  { nội_dung: 'Đi muộn / Về sớm 31 - 60 phút', xử_lý: 'Quản lý: 150.000 VNĐ\nNhân viên: 120.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
+  { nội_dung: 'Đi muộn / Về sớm 61 - 120 phút', xử_lý: 'Quản lý: 250.000 VNĐ\nNhân viên: 200.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
+  { nội_dung: 'Đi muộn / Về sớm > 120 phút', xử_lý: 'Trừ 0.5 công làm việc', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
+  { nội_dung: 'Nghỉ không báo / Nghỉ không được duyệt', xử_lý: '500.000 VNĐ\nvà tùy mức độ vi phạm, sa thải...', ghi_chú: 'Hình thức xử lý cao nhất: Sa thải' },
+];
 
 const AttendanceManagement: React.FC = () => {
   const { user } = useAuth();
@@ -77,6 +90,7 @@ const AttendanceManagement: React.FC = () => {
   const [refreshDataTrigger, setRefreshDataTrigger] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [showRules, setShowRules] = useState(false);
 
   // === Đồng bộ chấm công ===
   const [isSyncing, setIsSyncing] = useState(false);
@@ -1954,6 +1968,9 @@ const AttendanceManagement: React.FC = () => {
       />
 
 
+      {/* Điện thoại: lịch lên đầu (việc hay làm nhất là xem/giải trình từng ngày),
+          thống kê xuống dưới; từ lg trở lên giữ thứ tự cũ. */}
+      <div className="flex flex-col">
       {/* Skeleton Loading for Stats */}
       {loading && initialLoading && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
@@ -1965,16 +1982,16 @@ const AttendanceManagement: React.FC = () => {
 
       {/* Summary Statistics - Responsive Grid */}
       {!initialLoading && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-4 mb-5 sm:mb-8">
           {/* === KPIs chính === */}
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-red-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-red-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1/2 h-full bg-gradient-to-r from-red-600 to-transparent opacity-5"></div>
             <div className="absolute top-0 left-0 w-1 h-full bg-red-600"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-red-50 rounded-lg">
-                <BanknotesIcon className="h-6 w-6 text-red-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-red-50 rounded-lg">
+                <BanknotesIcon className="h-5 w-5 sm:h-6 sm:w-6 text-red-600" />
               </div>
-              <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full uppercase tracking-wider italic">Tổng phạt tháng</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full uppercase tracking-wider italic">Tổng phạt tháng</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600 uppercase tracking-tight">Tổng phạt dự kiến</h3>
             <div className="flex items-baseline gap-1 mt-1">
@@ -1991,85 +2008,85 @@ const AttendanceManagement: React.FC = () => {
             </div>
           </div>
 
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-primary-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-primary-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full bg-primary-500"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-primary-50 rounded-lg">
-                <CalendarIcon className="h-6 w-6 text-primary-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-primary-50 rounded-lg">
+                <CalendarIcon className="h-5 w-5 sm:h-6 sm:w-6 text-primary-600" />
               </div>
-              <span className="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Tháng này</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Tháng này</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600">Tổng ngày công</h3>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-3xl font-bold text-gray-900">
+              <span className="text-2xl sm:text-3xl font-bold text-gray-900">
                 {calendarSummary?.total_work_days ?? monthlyWorkCredits?.results?.[0]?.attendance_summary?.total_days ?? 0}
               </span>
               <span className="text-sm text-gray-500">ngày</span>
             </div>
           </div>
 
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-emerald-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-emerald-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-emerald-50 rounded-lg">
-                <CheckCircleIcon className="h-6 w-6 text-emerald-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-emerald-50 rounded-lg">
+                <CheckCircleIcon className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-600" />
               </div>
-              <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Ổn định</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Ổn định</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600">Ngày đủ công</h3>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-3xl font-bold text-gray-900">
+              <span className="text-2xl sm:text-3xl font-bold text-gray-900">
                 {calendarSummary?.full_days ?? 0}
               </span>
               <span className="text-sm text-gray-500">ngày</span>
             </div>
           </div>
 
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-amber-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-amber-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full bg-amber-500"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-amber-50 rounded-lg">
-                <ClockIcon className="h-6 w-6 text-amber-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-amber-50 rounded-lg">
+                <ClockIcon className="h-5 w-5 sm:h-6 sm:w-6 text-amber-600" />
               </div>
-              <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Cần chú ý</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Cần chú ý</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600">Số phút Muộn/Sớm</h3>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-3xl font-bold text-gray-900">
+              <span className="text-2xl sm:text-3xl font-bold text-gray-900">
                 {(calendarSummary?.total_late_minutes || 0) + (calendarSummary?.total_early_leave_minutes || 0)}
               </span>
               <span className="text-sm text-gray-500">phút</span>
             </div>
           </div>
 
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-red-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-red-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full bg-red-500"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-red-50 rounded-lg">
-                <NoSymbolIcon className="h-6 w-6 text-red-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-red-50 rounded-lg">
+                <NoSymbolIcon className="h-5 w-5 sm:h-6 sm:w-6 text-red-600" />
               </div>
-              <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Cảnh báo</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Cảnh báo</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600">Số ngày Vắng mặt</h3>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-3xl font-bold text-gray-900">
+              <span className="text-2xl sm:text-3xl font-bold text-gray-900">
                 {calendarSummary?.absent_days ?? 0}
               </span>
               <span className="text-sm text-gray-500">ngày</span>
             </div>
           </div>
 
-          <div className="group bg-white p-4 rounded-2xl shadow-sm border border-violet-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
+          <div className="group bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-violet-100 hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full bg-violet-500"></div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-violet-50 rounded-lg">
-                <ExclamationTriangleIcon className="h-6 w-6 text-violet-600" />
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="p-1.5 sm:p-2 bg-violet-50 rounded-lg">
+                <ExclamationTriangleIcon className="h-5 w-5 sm:h-6 sm:w-6 text-violet-600" />
               </div>
-              <span className="text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Chưa hoàn thành</span>
+              <span className="hidden sm:inline text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Chưa hoàn thành</span>
             </div>
             <h3 className="text-sm font-semibold text-gray-600">Quên chấm công</h3>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-3xl font-bold text-gray-900">
+              <span className="text-2xl sm:text-3xl font-bold text-gray-900">
                 {calendarSummary?.forgot_checkin_days ?? 0}
               </span>
               <span className="text-sm text-gray-500">ngày</span>
@@ -2080,7 +2097,7 @@ const AttendanceManagement: React.FC = () => {
 
       {/* Skeleton Loading for Secondary Stats */}
       {loading && initialLoading && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6 sm:mb-10">
           {[1, 2, 3].map((i) => (
             <div key={i} className="bg-gray-50 h-24 rounded-xl animate-pulse border border-gray-100"></div>
           ))}
@@ -2089,17 +2106,17 @@ const AttendanceManagement: React.FC = () => {
 
       {/* Công việc bổ sung & Hạn mức */}
       {!initialLoading && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6 sm:mb-10">
           {/* === Công việc bổ sung / Loại hình làm việc === */}
-          <div className="group bg-white p-4 rounded-xl border border-amber-100 hover:shadow-md transition-all duration-300">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-amber-50 rounded-lg">
+          <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-amber-100 hover:shadow-md transition-all duration-300">
+            <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+              <div className="hidden sm:block p-2 bg-amber-50 rounded-lg">
                 <BoltIcon className="h-5 w-5 text-amber-600" />
               </div>
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Tăng ca</h3>
+              <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Tăng ca</h3>
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-amber-600">
+              <span className="text-xl sm:text-2xl font-bold text-amber-600">
                 {calendarSummary?.overtime_hours ?? 0}
               </span>
               <span className="text-[10px] text-amber-500 font-medium">giờ</span>
@@ -2107,15 +2124,15 @@ const AttendanceManagement: React.FC = () => {
           </div>
 
           {/* Làm thêm — tạm ẩn */}
-          {/* <div className="group bg-white p-4 rounded-xl border border-violet-100 hover:shadow-md transition-all duration-300">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-violet-50 rounded-lg">
+          {/* <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-violet-100 hover:shadow-md transition-all duration-300">
+            <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+              <div className="hidden sm:block p-2 bg-violet-50 rounded-lg">
                 <BriefcaseIcon className="h-5 w-5 text-violet-600" />
               </div>
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Làm thêm</h3>
+              <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Làm thêm</h3>
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-violet-600">
+              <span className="text-xl sm:text-2xl font-bold text-violet-600">
                 {calendarSummary?.extra_hours ?? 0}
               </span>
               <span className="text-[10px] text-violet-500 font-medium">giờ</span>
@@ -2123,15 +2140,15 @@ const AttendanceManagement: React.FC = () => {
           </div> */}
 
           {/* Trực tối — tạm ẩn */}
-          {/* <div className="group bg-white p-4 rounded-xl border border-slate-100 hover:shadow-md transition-all duration-300">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-slate-50 rounded-lg">
+          {/* <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-slate-100 hover:shadow-md transition-all duration-300">
+            <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+              <div className="hidden sm:block p-2 bg-slate-50 rounded-lg">
                 <MoonIcon className="h-5 w-5 text-slate-600" />
               </div>
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Trực tối</h3>
+              <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Trực tối</h3>
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-slate-600">
+              <span className="text-xl sm:text-2xl font-bold text-slate-600">
                 {calendarSummary?.night_shift_sessions ?? 0}
               </span>
               <span className="text-[10px] text-slate-500 font-medium">ca</span>
@@ -2139,15 +2156,15 @@ const AttendanceManagement: React.FC = () => {
           </div> */}
 
           {/* Live — tạm ẩn */}
-          {/* <div className="group bg-white p-4 rounded-xl border border-rose-100 hover:shadow-md transition-all duration-300">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-rose-50 rounded-lg">
+          {/* <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-rose-100 hover:shadow-md transition-all duration-300">
+            <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+              <div className="hidden sm:block p-2 bg-rose-50 rounded-lg">
                 <VideoCameraIcon className="h-5 w-5 text-rose-600" />
               </div>
-              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Live</h3>
+              <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Live</h3>
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-rose-600">
+              <span className="text-xl sm:text-2xl font-bold text-rose-600">
                 {calendarSummary?.live_sessions ?? 0}
               </span>
               <span className="text-[10px] text-rose-500 font-medium">ca</span>
@@ -2160,15 +2177,15 @@ const AttendanceManagement: React.FC = () => {
             const remainingMonthlyLeave = attendanceStats?.remaining_leave ?? 1;
 
             return (
-              <div className="group bg-white p-4 rounded-xl border border-primary-100 hover:shadow-md transition-all duration-300">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 bg-primary-50 rounded-lg">
+              <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-primary-100 hover:shadow-md transition-all duration-300">
+                <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+                  <div className="hidden sm:block p-2 bg-primary-50 rounded-lg">
                     <HeartIcon className="h-5 w-5 text-primary-600" />
                   </div>
-                  <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Nghỉ phép tháng</h3>
+                  <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Nghỉ phép tháng</h3>
                 </div>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-2xl font-bold text-primary-600">
+                  <span className="text-xl sm:text-2xl font-bold text-primary-600">
                     {remainingMonthlyLeave}
                   </span>
                   <span className="text-[10px] text-primary-500 font-medium">/{maxMonthlyLeave} ngày</span>
@@ -2184,15 +2201,15 @@ const AttendanceManagement: React.FC = () => {
               const remainingOnline = Math.max(0, maxOnline - usedOnline);
 
               return (
-                <div className="group bg-white p-4 rounded-xl border border-emerald-100 hover:shadow-md transition-all duration-300">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="p-2 bg-emerald-50 rounded-lg">
+                <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-emerald-100 hover:shadow-md transition-all duration-300">
+                  <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+                    <div className="hidden sm:block p-2 bg-emerald-50 rounded-lg">
                       <ComputerDesktopIcon className="h-5 w-5 text-emerald-600" />
                     </div>
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Online</h3>
+                    <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Online</h3>
                   </div>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-2xl font-bold text-emerald-600">
+                    <span className="text-xl sm:text-2xl font-bold text-emerald-600">
                       {remainingOnline}
                     </span>
                     <span className="text-[10px] text-emerald-500 font-medium">/{maxOnline} lần</span>
@@ -2202,15 +2219,15 @@ const AttendanceManagement: React.FC = () => {
             })()} */}
 
           {attendanceStats?.max_explanations_per_month > 0 && (
-            <div className="group bg-white p-4 rounded-xl border border-primary-100 hover:shadow-md transition-all duration-300">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 bg-primary-50 rounded-lg">
+            <div className="group bg-white p-2.5 sm:p-4 rounded-xl border border-primary-100 hover:shadow-md transition-all duration-300">
+              <div className="flex items-center gap-3 mb-1.5 sm:mb-2">
+                <div className="hidden sm:block p-2 bg-primary-50 rounded-lg">
                   <ChatBubbleBottomCenterTextIcon className="h-5 w-5 text-primary-600" />
                 </div>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Giải trình công</h3>
+                <h3 className="text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-tight leading-tight">Giải trình công</h3>
               </div>
               <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold text-primary-600">
+                <span className="text-xl sm:text-2xl font-bold text-primary-600">
                   {attendanceStats?.remaining_explanations || 0}
                 </span>
                 <span className="text-[10px] text-primary-500 font-medium">/{attendanceStats?.max_explanations_per_month || 0} lần</span>
@@ -2221,7 +2238,7 @@ const AttendanceManagement: React.FC = () => {
       )}
 
       {/* Calendar Section */}
-      <div className="mb-6">
+      <div className="mb-6 order-first lg:order-none">
         <AttendanceCalendar
           onDateClick={handleDateClick}
           onMonthChange={(date: Date) => setCurrentDate(date)}
@@ -2230,10 +2247,17 @@ const AttendanceManagement: React.FC = () => {
           onDataLoaded={handleCalendarDataLoaded}
         />
       </div>
+      </div>
 
       {/* Disciplinary Regulations & Labor Rules Section */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden mb-8">
-        <div className="bg-gradient-to-r from-red-50 to-amber-50 px-6 py-4 border-b border-red-100 flex items-center justify-between">
+        {/* Điện thoại: gập mặc định (bảng 3 cột bị bóp hẹp, khó đọc) — chạm tiêu đề để mở dạng thẻ. */}
+        <button
+          type="button"
+          onClick={() => setShowRules((v) => !v)}
+          aria-expanded={showRules}
+          className="w-full text-left bg-gradient-to-r from-red-50 to-amber-50 px-4 sm:px-6 py-4 border-b border-red-100 flex items-center justify-between gap-3 sm:cursor-default"
+        >
           <div className="flex items-center gap-3">
             <div className="p-2 bg-red-100 rounded-lg shadow-sm">
               <ExclamationCircleIcon className="h-5 w-5 text-red-600" />
@@ -2253,9 +2277,22 @@ const AttendanceManagement: React.FC = () => {
           <div className="hidden sm:block text-right">
             <span className="px-3 py-1 bg-white/60 rounded-full border border-red-200 text-[10px] font-bold text-red-600 uppercase">Ban hành: Nội bộ</span>
           </div>
-        </div>
+          <ChevronDownIcon className={`sm:hidden h-5 w-5 shrink-0 text-red-400 transition-transform ${showRules ? 'rotate-180' : ''}`} />
+        </button>
 
-        <div className="overflow-x-auto">
+        {showRules && (
+          <ul className="sm:hidden divide-y divide-gray-100">
+            {DISCIPLINE_RULES.map((item, idx) => (
+              <li key={idx} className="px-4 py-3">
+                <p className="text-[13px] text-gray-700 leading-snug">{item.nội_dung}</p>
+                <p className="mt-1 text-[12px] font-black text-red-600 whitespace-pre-line">{item.xử_lý}</p>
+                {item.ghi_chú && <p className="mt-0.5 text-[11px] text-gray-400 italic">{item.ghi_chú}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="hidden sm:block overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50/50">
               <tr>
@@ -2265,16 +2302,7 @@ const AttendanceManagement: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 font-medium whitespace-pre-wrap">
-              {[
-                { nội_dung: 'Quên chấm công (In-Out) nhưng không chứng minh được đi làm đúng giờ', xử_lý: 'Trừ 1.0 công làm việc', ghi_chú: '' },
-                { nội_dung: 'Quên chấm công (In-Out) nhưng chứng minh được đi làm đúng giờ (nhưng quá 3 lỗi giải trình/tháng)', xử_lý: 'Trừ 0.5 công làm việc', ghi_chú: '' },
-                { nội_dung: 'Đi muộn / Về sớm < 10 phút', xử_lý: '50.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
-                { nội_dung: 'Đi muộn / Về sớm 11 - 30 phút', xử_lý: '100.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
-                { nội_dung: 'Đi muộn / Về sớm 31 - 60 phút', xử_lý: 'Quản lý: 150.000 VNĐ\nNhân viên: 120.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
-                { nội_dung: 'Đi muộn / Về sớm 61 - 120 phút', xử_lý: 'Quản lý: 250.000 VNĐ\nNhân viên: 200.000 VNĐ', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
-                { nội_dung: 'Đi muộn / Về sớm > 120 phút', xử_lý: 'Trừ 0.5 công làm việc', ghi_chú: 'Từ lần vi phạm thứ 7: x2/lần vi phạm' },
-                { nội_dung: 'Nghỉ không báo / Nghỉ không được duyệt', xử_lý: '500.000 VNĐ\nvà tùy mức độ vi phạm, sa thải...', ghi_chú: 'Hình thức xử lý cao nhất: Sa thải' },
-              ].map((item, idx) => (
+              {DISCIPLINE_RULES.map((item, idx) => (
                 <tr key={idx} className="hover:bg-gray-50/40 transition-colors group">
                   <td className="px-6 py-4 text-[13px] text-gray-600 border-r border-gray-50 group-hover:text-primary-600 transition-colors leading-relaxed">
                     {item.nội_dung}
@@ -2290,7 +2318,7 @@ const AttendanceManagement: React.FC = () => {
             </tbody>
           </table>
         </div>
-        <div className="bg-red-50/30 px-6 py-3 border-t border-red-100/50">
+        <div className={`${showRules ? '' : 'hidden'} sm:block bg-red-50/30 px-4 sm:px-6 py-3 border-t border-red-100/50`}>
           <p className="text-[10px] text-gray-500 font-medium leading-relaxed italic">
             * Lưu ý: Mọi vi phạm sẽ được hệ thống dữ liệu tự động ghi nhận và áp dụng mức xử phạt theo quy định trên. Đối với các trường hợp đặc biệt phát sinh, Ban lãnh đạo HRM sẽ xem xét và quyết định hình thức xử lý cuối cùng.
           </p>

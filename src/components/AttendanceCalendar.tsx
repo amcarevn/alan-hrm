@@ -4,8 +4,6 @@ import {
   ChevronRightIcon,
   ClockIcon,
   BoltIcon,
-  ExclamationCircleIcon,
-  CalendarDaysIcon,
   XMarkIcon,
   DocumentTextIcon,
   PencilIcon,
@@ -105,6 +103,8 @@ export interface AttendanceCalendarProps {
   showInternalDialog?: boolean;
 }
 
+const MOBILE_VIEW_KEY = 'hrm:attendance-calendar-mobile-view';
+
 const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
   year = new Date().getFullYear(),
   month = new Date().getMonth(),
@@ -123,6 +123,14 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
 
   // Dialog state for day detail
   const [dialogDay, setDialogDay] = useState<AttendanceDay | null>(null);
+  // Điện thoại: 'grid' (lưới tháng, mặc định) | 'list' (danh sách từng ngày) — nhớ lựa chọn.
+  const [mobileView, setMobileView] = useState<'grid' | 'list'>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem(MOBILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
+  );
+  const changeMobileView = (v: 'grid' | 'list') => {
+    setMobileView(v);
+    try { window.localStorage.setItem(MOBILE_VIEW_KEY, v); } catch { /* chế độ riêng tư */ }
+  };
 
   // Edit attendance state
   const [showEditForm, setShowEditForm] = useState(false);
@@ -743,6 +751,40 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
     return 'bg-slate-50 border-slate-200';
   };
 
+  // Màu ô ngày theo trạng thái — dùng chung cho lưới desktop và lưới điện thoại.
+  const getDayTone = (day: AttendanceDay): string => {
+    const color = day.dayStatusSummary?.display_color;
+    if (color === 'green') return 'ring-2 ring-green-400 bg-green-50/30';
+    if (color === 'orange') return 'ring-2 ring-orange-300 bg-orange-50/30';
+    if (color === 'purple' || day.engine_context?.is_incomplete) return 'ring-2 ring-purple-400 bg-purple-50/30';
+    if (color === 'red') return 'ring-2 ring-red-200 bg-red-50/30';
+    if (color === 'blue') return 'ring-2 ring-blue-300 bg-blue-50/30';
+    if (Number(day.engine_context?.late_minutes) > 0 || Number(day.engine_context?.early_leave_minutes) > 0) {
+      return 'ring-2 ring-yellow-300 bg-yellow-50/30';
+    }
+    return 'border border-gray-200 bg-gray-50/50';
+  };
+
+  // Giờ vào/ra theo ca Sáng/Chiều/Tối (cùng cách chia giờ với lưới desktop).
+  const getShiftTimes = (day: AttendanceDay) => {
+    const hourOf = (t: string | null | undefined) => (t ? parseInt(t.split(':')[0], 10) : NaN);
+    const pick = (t: string | null | undefined, ok: (h: number, t: string) => boolean) => (t && ok(hourOf(t), t) ? t : '');
+    const morning = (h: number, t: string) => h < 12 || t === '12:00';
+    const afternoon = (h: number) => h >= 12 && h < 18;
+    const evening = (h: number) => h >= 18;
+    const join = (i: string, o: string) => (i && o && i !== o ? `${i} - ${o}` : i || o);
+    return [
+      { label: 'Sáng', status: day.morning, text: join(pick(day.morningData?.check_in, morning), pick(day.morningData?.check_out, morning)) },
+      { label: 'Chiều', status: day.afternoon, text: join(pick(day.afternoonData?.check_in, afternoon), pick(day.afternoonData?.check_out, afternoon)) },
+      { label: 'Tối', status: day.evening, text: join(pick(day.eveningData?.check_in, evening), pick(day.eveningData?.check_out, evening)) },
+    ];
+  };
+
+  const openDay = (day: AttendanceDay) => {
+    if (shouldShowInternal) setDialogDay(day);
+    if (onDateClick) onDateClick(day.date, day);
+  };
+
   // ===== Day Detail Dialog =====
   const getDayFullLabel = (date: Date) => {
     const dayNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
@@ -1355,21 +1397,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                   }}
                   className={`group relative flex flex-col rounded-xl p-2 transition-all duration-200 cursor-pointer min-h-[120px]
                     hover:shadow-lg hover:-translate-y-0.5
-                    ${isToday
-                      ? 'ring-2 ring-primary-500 bg-primary-50/40 shadow-sm'
-                      : day.dayStatusSummary?.display_color === 'green'
-                        ? 'ring-2 ring-green-400 bg-green-50/30'
-                      : day.dayStatusSummary?.display_color === 'orange'
-                        ? 'ring-2 ring-orange-300 bg-orange-50/30'
-                      : (day.dayStatusSummary?.display_color === 'purple' || day.engine_context?.is_incomplete)
-                        ? 'ring-2 ring-purple-400 bg-purple-50/30'
-                      : day.dayStatusSummary?.display_color === 'red'
-                        ? 'ring-2 ring-red-200 bg-red-50/30'
-                      : day.dayStatusSummary?.display_color === 'blue'
-                        ? 'ring-2 ring-blue-300 bg-blue-50/30'
-                      : (Number(day.engine_context?.late_minutes) > 0 || Number(day.engine_context?.early_leave_minutes) > 0)
-                        ? 'ring-2 ring-yellow-300 bg-yellow-50/30'
-                      : 'border border-gray-200 bg-gray-50/50'}
+                    ${isToday ? 'ring-2 ring-primary-500 bg-primary-50/40 shadow-sm' : getDayTone(day)}
                   `}
                 >
                   {/* Date + work coefficient */}
@@ -1513,208 +1541,132 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
           </div>
         </div>
 
-        {/* ===== MOBILE: List View (<md) ===== */}
-        <div className="md:hidden space-y-2.5">
-          {attendanceData.map((day, index) => {
-            const isToday = day.date.toDateString() === new Date().toDateString();
-            const isWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
-            const hasData = dayHasData(day);
+        {/* ===== MOBILE (<md) =====
+            Trước đây mỗi ngày là 1 thẻ cao ~240px → cả tháng dài hơn 7000px, phải
+            cuộn rất lâu. Giờ mặc định là lưới tháng 7 cột (nhìn cả tháng trong 1
+            màn hình, chạm ngày để xem chi tiết/tạo đơn); vẫn giữ chế độ "Danh
+            sách" (đã thu gọn) cho ai quen xem giờ vào/ra từng ngày. */}
+        <div className="md:hidden">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <p className="text-[11px] text-gray-500 leading-snug">Chạm vào ngày để xem chi tiết &amp; tạo đơn</p>
+            <div className="flex shrink-0 rounded-lg bg-gray-100 p-0.5 text-xs font-semibold">
+              {([['grid', 'Lịch'], ['list', 'Danh sách']] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => changeMobileView(key)}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${mobileView === key ? 'bg-white text-primary-700 shadow-sm' : 'text-gray-500'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            return (
-              <div
-                key={index}
-                onClick={() => {
-                  if (shouldShowInternal) {
-                    setDialogDay(day);
-                  }
-                  if (onDateClick) onDateClick(day.date, day);
-                }}
-                className={`flex flex-col gap-4 p-4 rounded-[20px] cursor-pointer transition-all shadow-sm border
-                  ${isToday
-                    ? 'ring-2 ring-primary-500 bg-primary-50/50'
-                    : day.dayStatusSummary?.display_color === 'green'
-                      ? 'border-green-200 bg-green-50/20'
-                      : (day.dayStatusSummary?.display_color === 'purple' || day.engine_context?.is_incomplete)
-                        ? 'border-purple-200 bg-purple-50/20'
-                        : 'border-slate-100 bg-white hover:bg-slate-50'}`}
-              >
-                {/* --- Row 1: Header (Identity) --- */}
-                <div className="flex items-center justify-between gap-4">
-                  {/* Date Block Left */}
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex flex-col items-center justify-center w-12 h-12 rounded-2xl shrink-0 shadow-sm border
-                        ${isToday
-                          ? 'bg-primary-600 text-white border-primary-400'
-                          : isWeekend
-                            ? 'bg-rose-50 text-rose-500 border-rose-100'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'}`}
-                    >
-                      <span className="text-xl font-black leading-none">{day.date.getDate()}</span>
-                      <span className="text-[9px] font-black uppercase tracking-widest mt-1 opacity-80">
-                        {getDayNameFull(day.date.getDay())}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      {/* Status Badge */}
-                      <div className={`text-[11px] font-black px-3 py-1 rounded-full shadow-sm w-fit ${getDayBadgeStyle(day)}`}>
-                        {getDayBadgeText(day)}
-                      </div>
-
-                      {/* Work Credit Pill */}
-                      {day.engine_context?.work_credit !== undefined && day.engine_context.work_credit > 0 && (
-                        <div className={`text-[10px] font-black flex items-center gap-1 ${
-                          day.engine_context.work_credit >= 1.0 ? 'text-green-500' : 'text-orange-500'
-                        }`}>
-                          <div className={`w-1.5 h-1.5 rounded-full animate-blink ${
-                            day.engine_context.work_credit >= 1.0 ? 'bg-green-500' : 'bg-orange-500'
-                          }`} />
-                          {getWorkCreditLabel(day)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Subtle Icon on top right */}
-                  <div className="opacity-10">
-                    <CalendarDaysIcon className="h-8 w-8 text-slate-400" />
-                  </div>
-                </div>
-
-                {/* --- Row 2: Attendance Details (Timeline) --- */}
-                {hasData ? (
-                  <div className="flex flex-col gap-3 bg-slate-50/50 p-3 rounded-2xl border border-slate-100/50">
-                    {(() => {
-                      const isMorningTime = (time: string | null) => {
-                        if (!time) return false;
-                        const h = parseInt(time.split(':')[0]);
-                        return h < 12 || time === '12:00';
-                      };
-                      const isAfternoonTime = (time: string | null) => {
-                        if (!time) return false;
-                        const h = parseInt(time.split(':')[0]);
-                        return h >= 12 && h < 18;
-                      };
-                      const isEveningTime = (time: string | null) => {
-                        if (!time) return false;
-                        const h = parseInt(time.split(':')[0]);
-                        return h >= 18;
-                      };
-
-                      const morningIn = isMorningTime(day.morningData?.check_in) ? day.morningData?.check_in : '';
-                      const morningOut = isMorningTime(day.morningData?.check_out) ? day.morningData?.check_out : '';
-
-                      const afternoonIn = isAfternoonTime(day.afternoonData?.check_in) ? day.afternoonData?.check_in : '';
-                      const afternoonOut = isAfternoonTime(day.afternoonData?.check_out) ? day.afternoonData?.check_out : '';
-
-                      const eveningIn = isEveningTime(day.eveningData?.check_in) ? day.eveningData?.check_in : '';
-                      const eveningOut = isEveningTime(day.eveningData?.check_out) ? day.eveningData?.check_out : '';
-
-                      const morningInfo = {
-                        in: morningIn,
-                        out: morningOut,
-                        hasIn: !!morningIn,
-                        hasOut: !!morningOut
-                      };
-                      const afternoonInfo = {
-                        in: afternoonIn,
-                        out: afternoonOut,
-                        hasIn: !!afternoonIn,
-                        hasOut: !!afternoonOut
-                      };
-                      const eveningInfo = {
-                        in: eveningIn,
-                        out: eveningOut,
-                        hasIn: !!eveningIn,
-                        hasOut: !!eveningOut
-                      };
-
-                      const dayShifts = [
-                        { label: 'SÁNG', status: day.morning, info: morningInfo, iconColor: 'text-amber-500', alwaysShow: false },
-                        { label: 'CHIỀU', status: day.afternoon, info: afternoonInfo, iconColor: 'text-orange-500', alwaysShow: false },
-                        { label: 'TỐI', status: day.evening, info: eveningInfo, iconColor: 'text-indigo-500', alwaysShow: true },
-                      ];
-                      return dayShifts.filter(shift => shift.alwaysShow || shift.status !== 'no_data').map((shift, idx) => (
-                        <div key={idx} className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className={`w-1.5 h-1.5 rounded-full ${getStatusColor(shift.status)}`} />
-                            <span className="text-[10px] font-black text-slate-400 tracking-wider w-12">{shift.label}</span>
-                          </div>
-
-                          <div className="flex items-center gap-3">
-                            <div className="flex flex-col items-end opacity-100">
-                              <span className="text-[12px] font-mono font-black text-slate-700">
-                                {shift.info.in} {shift.info.hasIn && shift.info.hasOut ? '-' : ''} {shift.info.out}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ));
-                    })()}
-                  </div>
-                ) : (
-                  <div className="text-center py-4 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
-                    <span className="text-xs text-slate-400 font-medium italic">Không phát sinh dữ liệu chấm công</span>
-                  </div>
-                )}
-
-                {/* --- Row 3: Violation & Penalty Footer --- */}
-                {(Number(day.engine_context?.late_minutes) > 0 ||
-                  Number(day.engine_context?.early_leave_minutes) > 0 ||
-                  (day.engine_context?.penalty_amount || 0) > 0) && (
-                    <div className={`flex flex-col gap-3 p-4 rounded-2xl border-l-[4px] shadow-sm ${getInfoBoxStyle(day)}`}>
-                      {/* Time Violations */}
-                      <div className="flex flex-col gap-2">
-                        {Number(day.engine_context.late_minutes) > 0 && (
-                          <div className="flex items-center justify-between text-xs font-bold text-yellow-800">
-                            <div className="flex items-center gap-2">
-                              <ClockIcon className="h-4 w-4 text-yellow-500" />
-                              Đi muộn:
-                            </div>
-                            <span className="text-yellow-600 bg-yellow-100/50 px-2 py-0.5 rounded">{day.engine_context.late_minutes} phút</span>
-                          </div>
-                        )}
-                        {Number(day.engine_context.early_leave_minutes) > 0 && (
-                          <div className="flex items-center justify-between text-xs font-bold text-yellow-800">
-                            <div className="flex items-center gap-2">
-                              <ClockIcon className="h-4 w-4 text-yellow-500" />
-                              Về sớm:
-                            </div>
-                            <span className="text-yellow-600 bg-yellow-100/50 px-2 py-0.5 rounded">{day.engine_context.early_leave_minutes} phút</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Money Penalty Box */}
-                      {(day.engine_context?.penalty_amount || 0) > 0 && (
-                        <div className="mt-1 pt-3 border-t border-red-100/50 flex items-center justify-between bg-red-50/50 -mx-4 px-4 py-2 rounded-b-2xl">
-                          <div className="flex items-center gap-2 text-red-600 font-bold text-[11px] uppercase tracking-wider shrink-0">
-                            <BoltIcon className="h-4 w-4" />
-                            Phạt:
-                          </div>
-                          <div className="text-sm font-black text-red-600">
-                            {day.engine_context.penalty_amount.toLocaleString('vi-VN')} VNĐ
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                {/* Approved Requests / Empty with notes */}
-                {!hasData && day.dayStatusSummary?.summary_text && (
-                  <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-2xl flex items-center gap-3">
-                    <div className="bg-blue-100 p-1.5 rounded-xl">
-                      <ExclamationCircleIcon className="h-4 w-4 text-blue-600" />
-                    </div>
-                    <span className="text-xs text-blue-700 font-bold tracking-tight">
-                      {day.dayStatusSummary.summary_text}
-                    </span>
-                  </div>
-                )}
+          {mobileView === 'grid' ? (
+            <>
+              <div className="grid grid-cols-7 gap-1 mb-1">
+                {dayNames.map((d, i) => (
+                  <div key={d} className={`text-center text-[10px] font-semibold py-1 ${i >= 5 ? 'text-red-400' : 'text-gray-400'}`}>{d}</div>
+                ))}
               </div>
-            );
-          })}
+              <div className="grid grid-cols-7 gap-1">
+                {emptyCells.map((_, i) => <div key={`m-empty-${i}`} />)}
+                {attendanceData.map((day, index) => {
+                  const isToday = day.date.toDateString() === new Date().toDateString();
+                  const isWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
+                  const credit = Number(day.engine_context?.work_credit || 0);
+                  const hasPenalty = (day.engine_context?.penalty_amount || 0) > 0;
+                  const isPending = !!day.dayStatusSummary?.has_pending_request;
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => openDay(day)}
+                      aria-label={`Ngày ${day.date.getDate()}: ${getDayBadgeText(day)}`}
+                      className={`relative flex flex-col items-center rounded-xl pt-1.5 pb-1 min-h-[56px] active:scale-95 transition-transform
+                        ${isToday ? 'ring-2 ring-primary-500 bg-primary-50' : getDayTone(day)}`}
+                    >
+                      <span className={`text-sm font-bold leading-none ${isToday ? 'text-primary-700' : isWeekend ? 'text-red-500' : 'text-gray-800'}`}>
+                        {day.date.getDate()}
+                      </span>
+                      {credit > 0 && (
+                        <span className={`mt-auto text-[10px] font-bold leading-none ${credit >= 1 ? 'text-green-600' : 'text-orange-600'}`}>
+                          {credit}
+                        </span>
+                      )}
+                      {(hasPenalty || isPending) && (
+                        <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${hasPenalty ? 'bg-red-500' : 'bg-amber-400'}`} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2.5 text-[10px] text-gray-500">
+                <span>Số dưới ngày = công</span>
+                <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-500" />Có phạt</span>
+                <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Đơn chờ duyệt</span>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2">
+              {attendanceData.map((day, index) => {
+                const isToday = day.date.toDateString() === new Date().toDateString();
+                const isWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
+                const badge = getDayBadgeText(day);
+                const credit = Number(day.engine_context?.work_credit || 0);
+                const late = Number(day.engine_context?.late_minutes) || 0;
+                const early = Number(day.engine_context?.early_leave_minutes) || 0;
+                const penalty = day.engine_context?.penalty_amount || 0;
+                const shifts = dayHasData(day) ? getShiftTimes(day).filter((s) => s.status !== 'no_data' || s.text) : [];
+                const note = day.dayStatusSummary?.summary_text;
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => openDay(day)}
+                    className={`w-full text-left flex items-start gap-3 p-3 rounded-2xl border transition-colors
+                      ${isToday ? 'ring-2 ring-primary-500 bg-primary-50/50 border-transparent' : 'bg-white border-slate-100 active:bg-slate-50'}`}
+                  >
+                    <div className={`flex flex-col items-center justify-center w-11 h-11 rounded-xl shrink-0
+                      ${isToday ? 'bg-primary-600 text-white' : isWeekend ? 'bg-rose-50 text-rose-500' : 'bg-slate-100 text-slate-700'}`}>
+                      <span className="text-base font-black leading-none">{day.date.getDate()}</span>
+                      <span className="text-[9px] font-bold mt-0.5 opacity-80">{dayNames[(day.date.getDay() + 6) % 7]}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full truncate ${getDayBadgeStyle(day)}`}>{badge}</span>
+                        {credit > 0 && (
+                          <span className={`text-[11px] font-bold shrink-0 ${credit >= 1 ? 'text-green-600' : 'text-orange-600'}`}>{getWorkCreditLabel(day)}</span>
+                        )}
+                      </div>
+                      {shifts.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                          {shifts.map((s) => (
+                            <span key={s.label} className="flex items-center gap-1 text-[11px] text-slate-500">
+                              <span className={`w-1.5 h-1.5 rounded-full ${getStatusColor(s.status)}`} />
+                              {s.label}
+                              <span className="font-mono font-bold text-slate-700">{s.text || '—'}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {(late > 0 || early > 0 || penalty > 0) && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          {late > 0 && <span className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800">Muộn {late}′</span>}
+                          {early > 0 && <span className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800">Sớm {early}′</span>}
+                          {penalty > 0 && <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700">Phạt {penalty.toLocaleString('vi-VN')}đ</span>}
+                        </div>
+                      )}
+                      {note && note !== badge && (
+                        <p className="mt-1.5 text-[11px] text-blue-700 font-medium">{note}</p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

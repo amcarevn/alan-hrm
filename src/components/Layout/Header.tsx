@@ -5,7 +5,10 @@ import {
   UserCircleIcon,
   ArrowRightOnRectangleIcon,
   ArrowTopRightOnSquareIcon,
+  Bars3Icon,
 } from '@heroicons/react/24/outline';
+import { Link } from 'react-router-dom';
+import { OPEN_MOBILE_MENU_EVENT } from './Sidebar';
 import { useAuth } from '@/contexts/AuthContext';
 import { hrmAPI } from '@/utils/api';
 import { ssoSwitchToLavian } from '@/utils/api/auth.api';
@@ -153,10 +156,21 @@ export default function Header() {
           </div>
         </div>
       )}
-      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-x-4 border-b border-gray-200 bg-white px-4 shadow-sm sm:gap-x-6 sm:px-6">
-        <div className="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
-
-          <form className="relative flex flex-1" action="#" method="GET">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-x-2 border-b border-gray-200 bg-white px-3 shadow-sm sm:gap-x-6 sm:px-6 lg:h-16">
+        {/* Điện thoại: nút menu + logo nằm luôn ở thanh này (trước đây là 1 thanh màu riêng phía trên → 2 thanh chồng nhau) */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(OPEN_MOBILE_MENU_EVENT))}
+          className="-ml-1 rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
+        >
+          <span className="sr-only">Mở menu</span>
+          <Bars3Icon className="h-6 w-6" aria-hidden="true" />
+        </button>
+        <Link to="/home" className="flex min-w-0 flex-1 items-center lg:hidden">
+          <img src="/elani-logo-gold.png" alt="Elani Dermatology" className="h-9 w-auto max-w-[110px] object-contain" />
+        </Link>
+        <div className="flex items-center gap-x-1 self-stretch sm:gap-x-4 lg:flex-1 lg:gap-x-6">
+          <form className="relative hidden flex-1 lg:flex" action="#" method="GET">
             <label htmlFor="search-field" className="sr-only">
               Tìm kiếm
             </label>
@@ -172,7 +186,7 @@ export default function Header() {
               name="search"
             />
           </form>
-          <div className="flex items-center gap-x-4 lg:gap-x-6">
+          <div className="flex items-center gap-x-1 sm:gap-x-4 lg:gap-x-6">
             {/* Bell + Notification Dropdown */}
             <div className="relative" ref={bellRef}>
               <button
@@ -190,7 +204,7 @@ export default function Header() {
               </button>
 
               {bellOpen && (
-                <div className="absolute right-0 z-30 mt-2 w-80 origin-top-right rounded-xl bg-white shadow-xl ring-1 ring-gray-200 overflow-hidden">
+                <div className="absolute right-0 z-30 mt-2 w-[min(20rem,calc(100vw-1.5rem))] origin-top-right rounded-xl bg-white shadow-xl ring-1 ring-gray-200 overflow-hidden">
                   {/* Header */}
                   <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50">
                     <span className="text-sm font-semibold text-gray-900">Thông báo</span>
