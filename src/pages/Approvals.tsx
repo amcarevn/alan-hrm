@@ -2186,6 +2186,9 @@ const Approvals: React.FC = () => {
     ? now.getFullYear() - 1
     : now.getFullYear();
 
+  // Điện thoại: khối Phòng ban/Tháng/Năm/Đơn của tôi gập sau nút "Lọc".
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const mobileFilterCount = [filterDepartment !== '' || filterOnlyMyDirectReports, filterOnlyMine].filter(Boolean).length;
   const hasActiveFilters = filterTypes.length > 0 || filterName !== '' || filterDepartment !== '' || filterOnlyMine || filterOnlyMyDirectReports
     // So với mặc định ĐÚNG của tab đang xem: Chờ duyệt mặc định "Tất cả",
     // 2 tab còn lại mặc định tháng của Alan. Nếu so cứng với currentMonth thì
@@ -2283,7 +2286,7 @@ const Approvals: React.FC = () => {
         {/* Nút làm mới nổi trên mobile */}
         <button
           onClick={() => fetchAllData(true)}
-          className={`fixed bottom-6 right-6 sm:hidden z-50 w-14 h-14 bg-primary-600 text-white rounded-full shadow-lg flex items-center justify-center border-4 border-white transition-all active:scale-90 ${loading ? 'animate-pulse' : ''}`}
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 sm:hidden z-30 w-14 h-14 bg-primary-600 text-white rounded-full shadow-lg flex items-center justify-center border-4 border-white transition-all active:scale-90 ${loading ? 'animate-pulse' : ''}`}
         >
           <svg className={`w-6 h-6 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
         </button>
@@ -2365,7 +2368,7 @@ const Approvals: React.FC = () => {
           {/* Hàng 1: các ô nhập/chọn */}
           <div className="flex flex-wrap items-end gap-3">
             {(isAdmin || isHR || isManagement) && (
-              <div className="flex-1 min-w-[220px]">
+              <div className="flex-1 min-w-[160px] sm:min-w-[220px]">
                 <label className="block text-xs font-semibold text-gray-500 mb-1">Tìm nhân viên</label>
                 <div className="relative">
                   <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2382,6 +2385,26 @@ const Approvals: React.FC = () => {
               </div>
             )}
 
+            {/* Điện thoại: Phòng ban/Tháng/Năm/Đơn của tôi gập sau nút "Lọc"
+                (trước đây khối lọc cao hơn 1 màn hình, phải cuộn mới thấy đơn). */}
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters(v => !v)}
+              aria-expanded={showMobileFilters}
+              className={`sm:hidden h-[42px] flex items-center gap-1.5 px-3 rounded-lg text-sm font-medium border bg-white ${
+                showMobileFilters ? 'border-primary-300 text-primary-700' : 'border-gray-200 text-gray-600'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h18l-7 8.5V19l-4 2v-8.5L3 4z" /></svg>
+              Lọc
+              {mobileFilterCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-primary-600 rounded-full">
+                  {mobileFilterCount}
+                </span>
+              )}
+            </button>
+
+            <div className={`${showMobileFilters ? 'flex' : 'hidden'} w-full flex-wrap items-end gap-3 sm:contents`}>
             {(isAdmin || isHR) && (
               <div className="w-full sm:w-[220px]">
                 <label className="block text-xs font-semibold text-gray-500 mb-1">Phòng ban</label>
@@ -2464,10 +2487,11 @@ const Approvals: React.FC = () => {
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               Xoá lọc
             </button>
+            </div>
           </div>
 
           {/* Hàng 2: chip loại đơn */}
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-200/70">
+          <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&>*]:shrink-0 [&>*]:whitespace-nowrap items-center gap-2 pt-3 border-t border-gray-200/70">
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide w-16 shrink-0">Loại đơn</span>
             {[
               { value: 'EXPLANATION', label: 'Giải trình', count: getTabCount('EXPLANATION'), color: 'amber' },
@@ -2498,7 +2522,7 @@ const Approvals: React.FC = () => {
           {/* Hàng 3: chip chi tiết — chỉ hiện khi đã chọn nhóm tương ứng.
               Gộp 2 khối sub-filter cũ, vẫn chọn nhiều như trước. */}
           {(filterTypes.includes('EXPLANATION') || filterTypes.includes('REGISTRATION')) && (
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-200/70">
+            <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&>*]:shrink-0 [&>*]:whitespace-nowrap items-center gap-2 pt-3 border-t border-gray-200/70">
               <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide w-16 shrink-0">Chi tiết</span>
               {filterTypes.includes('EXPLANATION') && EXPLANATION_SUB_TYPES.map((sub) => {
                 const isSubActive = filterExplanationSubTypes.includes(sub.value);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -6,6 +6,8 @@ import {
   Squares2X2Icon,
   XMarkIcon,
   Bars3Icon,
+  HomeIcon,
+  CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   UserIcon,
@@ -38,6 +40,9 @@ import {
   BellAlertIcon,
   PresentationChartLineIcon,
 } from '@heroicons/react/24/outline';
+
+/** Header (điện thoại) phát sự kiện này để mở menu — trạng thái mở menu nằm ở Sidebar. */
+export const OPEN_MOBILE_MENU_EVENT = 'hrm:open-mobile-menu';
 
 // Define interface for navigation items
 interface NavigationItem {
@@ -458,6 +463,11 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [collapsedByUser, setCollapsedByUser] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const open = () => setSidebarOpen(true);
+    window.addEventListener(OPEN_MOBILE_MENU_EVENT, open);
+    return () => window.removeEventListener(OPEN_MOBILE_MENU_EVENT, open);
+  }, []);
   const location = useLocation();
   const { user, loading } = useAuth();
 
@@ -560,6 +570,21 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
   const navigation = isSuperAdmin
     ? navigationItems
     : navigationItems.filter(canAccessItem);
+
+  /** Trang có trên menu của người này không (mục lẻ hoặc mục con của nhóm). */
+  const canReach = (href: string): boolean => navigation.some((item) =>
+    (!item.children && item.href === href)
+    || !!item.children?.some((child) => child.href === href && (isSuperAdmin || canAccessItem(child))));
+  // Ai có việc duyệt (trưởng phòng / HCNS / Admin) thì thấy "Phê duyệt", còn lại là trang cá nhân (Me).
+  const canApprove = isSuperAdmin || isManager || userRole === 'ADMIN' || userRole === 'HR';
+  const bottomNav = [
+    { name: 'Trang chủ', href: '/home', icon: HomeIcon },
+    { name: 'Chấm công', href: '/dashboard/attendance', icon: CalendarDaysIcon },
+    { name: 'Đơn từ', href: '/dashboard/my-requests', icon: DocumentTextIcon },
+    canApprove
+      ? { name: 'Phê duyệt', href: '/dashboard/approvals', icon: CheckCircleIcon }
+      : { name: 'Cá nhân', href: '/dashboard/me', icon: UserCircleIcon },
+  ].filter((tab) => canReach(tab.href));
 
   const toggleGroup = (name: string, currentlyExpanded: boolean) => {
     if (currentlyExpanded) {
@@ -792,21 +817,41 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
         </div>
       </div>
 
-      {/* Mobile menu button */}
-      <div className="sticky top-0 z-40 relative flex h-16 shrink-0 items-center border-b border-primary-800 bg-gradient-to-r from-primary-700 to-primary-800 px-4 sm:px-6 lg:hidden">
-        <button
-          type="button"
-          className="-m-2.5 p-2.5 text-white/80 hover:text-white"
-          onClick={() => setSidebarOpen(true)}
-        >
-          <Bars3Icon className="h-6 w-6" />
-        </button>
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <Link to="/" className="pointer-events-auto">
-            <img src="/elani-logo-gold.png" alt="Elani Dermatology" className="h-10 w-auto object-contain drop-shadow-sm" />
-          </Link>
+      {/* Thanh điều hướng dưới đáy (điện thoại, 2026-12-29): 4 trang dùng nhiều nhất + Menu, bấm 1 chạm bằng ngón cái.
+          Thanh trên cùng (nút menu + logo) gộp vào Header để chỉ còn 1 thanh đầu trang. */}
+      <nav
+        aria-label="Điều hướng nhanh"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.06)] backdrop-blur lg:hidden"
+      >
+        <div className="mx-auto flex h-16 max-w-lg">
+          {bottomNav.map((tab) => {
+            const active = location.pathname === tab.href || location.pathname.startsWith(`${tab.href}/`);
+            return (
+              <Link
+                key={tab.href}
+                to={tab.href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${active ? 'text-primary-700' : 'text-gray-500 active:text-primary-600'}`}
+              >
+                <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${active ? 'bg-primary-100' : ''}`}>
+                  <tab.icon className="h-6 w-6" aria-hidden="true" />
+                </span>
+                {tab.name}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-gray-500 active:text-primary-600"
+          >
+            <span className="flex h-7 w-12 items-center justify-center rounded-full">
+              <Bars3Icon className="h-6 w-6" aria-hidden="true" />
+            </span>
+            Menu
+          </button>
         </div>
-      </div>
+      </nav>
     </>
   );
 }

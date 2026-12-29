@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   PlusIcon,
   ArrowPathIcon,
+  FunnelIcon,
 } from '@heroicons/react/24/outline';
 import Pagination from '../components/Pagination';
 import { SelectBox } from '../components/LandingLayout/SelectBox';
@@ -104,6 +105,7 @@ const MyRequests: React.FC = () => {
   const [filterMonth, setFilterMonth] = useState<number>(0);
   const [filterYear, setFilterYear] = useState<number>(new Date().getFullYear());
   const [filterSearch, setFilterSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const debouncedSearch = useDebounce(filterSearch, 400);
 
   // Pagination
@@ -320,6 +322,8 @@ const MyRequests: React.FC = () => {
 
   const hasFilter =
     filterType !== '' || filterStatus !== '' || filterMonth > 0 || filterSearch !== '';
+  // Số ô chọn đang lọc (không tính ô tìm kiếm) — hiện trên nút "Lọc" ở điện thoại.
+  const activeFilterCount = [filterType !== '', filterStatus !== '', filterMonth > 0].filter(Boolean).length;
 
   const resetFilters = () => {
     setFilterType('');
@@ -354,13 +358,86 @@ const MyRequests: React.FC = () => {
 
   const confirmDialogProps = getConfirmDialogProps();
 
+  // Nút thao tác của từng đơn — dùng chung cho bảng (máy tính) và thẻ (điện thoại).
+  const renderActions = (req: GenericRequest) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {/* Tab "Cần tôi duyệt": Duyệt + Từ chối lên đầu (ưu tiên action quan trọng) */}
+      {activeTab === 'to-approve' && req.status === 'PENDING_MANAGER' && (
+        <>
+          <button
+            onClick={() => { setApproveTarget(req); setApprovalNote(''); }}
+            className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700"
+          >
+            Duyệt
+          </button>
+          <button
+            onClick={() => { setRejectTarget(req); setApprovalNote(''); }}
+            className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 border border-red-600 rounded hover:bg-red-700"
+          >
+            Từ chối
+          </button>
+        </>
+      )}
+
+      {/* Tab "Đơn của tôi" - DRAFT: Sửa + Gửi duyệt + Xoá lên đầu */}
+      {activeTab === 'mine' && req.status === 'DRAFT' && (
+        <>
+          <button
+            onClick={() => handleSubmit(req)}
+            className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700"
+          >
+            Gửi duyệt
+          </button>
+          <button
+            onClick={() => openEdit(req)}
+            className="px-2.5 py-1 text-xs font-medium text-primary-700 bg-white border border-primary-300 rounded hover:bg-primary-50"
+          >
+            Sửa
+          </button>
+          <button
+            onClick={() => handleDelete(req)}
+            className="px-2.5 py-1 text-xs font-medium text-red-700 bg-white border border-red-300 rounded hover:bg-red-50"
+          >
+            Xoá
+          </button>
+        </>
+      )}
+
+      {/* Tab "Đơn của tôi" - PENDING: nút Huỷ */}
+      {activeTab === 'mine' && req.status === 'PENDING_MANAGER' && (
+        <button
+          onClick={() => handleCancel(req)}
+          className="px-2.5 py-1 text-xs font-medium text-amber-700 bg-white border border-amber-300 rounded hover:bg-amber-50"
+        >
+          Huỷ đơn
+        </button>
+      )}
+
+      {/* View buttons (Xem PDF + Chi tiết) — đẩy xuống cuối */}
+      {req.request_type === 'RESIGNATION' && (
+        <button
+          onClick={() => setPreviewRequest(req)}
+          className="px-2.5 py-1 text-xs font-medium text-violet-700 bg-white border border-violet-300 rounded hover:bg-violet-50"
+        >
+          Xem PDF
+        </button>
+      )}
+      <button
+        onClick={() => setDetailRequest(req)}
+        className="px-2.5 py-1 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50"
+      >
+        Chi tiết
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">Yêu cầu & Đơn từ</h1>
-          <p className="text-gray-600 mt-2">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">Yêu cầu & Đơn từ</h1>
+          <p className="text-gray-600 mt-1 sm:mt-2">
             Tổng: <span className="font-semibold text-gray-900">{totalCount}</span> đơn
           </p>
         </div>
@@ -408,9 +485,47 @@ const MyRequests: React.FC = () => {
         </nav>
       </div>
 
-      {/* Filter bar */}
-      <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex flex-wrap items-end gap-3">
-        <div className="w-52">
+      {/* Filter bar — điện thoại: ô tìm kiếm + nút "Lọc" (các ô chọn ẩn tới khi bấm) */}
+      <div className="bg-gray-50 p-3 sm:p-4 rounded-2xl border border-gray-100 flex flex-wrap items-end gap-3">
+        <div className="flex w-full gap-2 sm:hidden">
+          <div className="relative flex-1 min-w-0">
+            <input
+              type="text"
+              value={filterSearch}
+              onChange={(e) => { setFilterSearch(e.target.value); setCurrentPage(1); }}
+              placeholder="Tìm tiêu đề, lý do, mã đơn..."
+              className="input-field pl-9 w-full"
+            />
+            <svg className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={`btn-secondary shrink-0 flex items-center gap-1.5 ${showFilters ? 'ring-2 ring-primary-200' : ''}`}
+          >
+            <FunnelIcon className="w-4 h-4" />
+            Lọc
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-primary-600 rounded-full">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={fetchRequests}
+            disabled={loading}
+            aria-label="Làm mới"
+            className="btn-secondary shrink-0 px-3 disabled:opacity-50"
+          >
+            <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+        <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-3 w-full sm:contents`}>
+        <div className="col-span-2 sm:w-52">
           <SelectBox
             label="Loại đơn"
             value={filterType}
@@ -425,7 +540,7 @@ const MyRequests: React.FC = () => {
             onChange={(v) => { setFilterType(v as GenericRequestType | ''); setCurrentPage(1); }}
           />
         </div>
-        <div className="w-52">
+        <div className="col-span-2 sm:w-52">
           <SelectBox
             label="Trạng thái"
             value={filterStatus}
@@ -451,7 +566,7 @@ const MyRequests: React.FC = () => {
             onChange={(v) => { setFilterStatus(v as GenericRequestStatus | ''); setCurrentPage(1); }}
           />
         </div>
-        <div className="w-40">
+        <div className="sm:w-40">
           <SelectBox
             label="Tháng"
             value={filterMonth}
@@ -463,7 +578,7 @@ const MyRequests: React.FC = () => {
           />
         </div>
         {filterMonth > 0 && (
-          <div className="w-32">
+          <div className="sm:w-32">
             <SelectBox
               label="Năm"
               value={filterYear}
@@ -475,7 +590,7 @@ const MyRequests: React.FC = () => {
             />
           </div>
         )}
-        <div className="relative">
+        <div className="relative hidden sm:block">
           <label className="block text-sm font-medium mb-1 text-gray-700">Tìm kiếm</label>
           <div className="relative">
             <input
@@ -494,24 +609,65 @@ const MyRequests: React.FC = () => {
         {hasFilter && (
           <button
             onClick={resetFilters}
-            className="btn-secondary"
+            className="btn-secondary col-span-2"
           >
             Xoá bộ lọc
           </button>
         )}
+        </div>
 
         <button
           onClick={fetchRequests}
           disabled={loading}
-          className="btn-secondary ml-auto flex items-center gap-1.5 disabled:opacity-50"
+          className="btn-secondary ml-auto hidden sm:flex items-center gap-1.5 disabled:opacity-50"
         >
           <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Làm mới
         </button>
       </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      {/* Điện thoại: danh sách thẻ (bảng 7–8 cột phải cuộn ngang ~1000px, khó dùng) */}
+      <div className="md:hidden space-y-2.5">
+        {loading ? (
+          <div className="bg-white rounded-2xl border border-gray-100 py-10 text-center text-sm text-gray-500">Đang tải...</div>
+        ) : requests.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-gray-100 py-10 px-4 text-center text-sm text-gray-500">
+            {activeTab === 'to-approve'
+              ? 'Không có đơn nào cần bạn duyệt.'
+              : `Chưa có đơn nào${hasFilter ? ' khớp với bộ lọc' : ''}.`}
+          </div>
+        ) : (
+          requests.map((req) => (
+            <div key={req.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">{req.request_type_display}</p>
+                  <p className="text-[11px] text-gray-400 font-mono">{req.request_code || '—'}</p>
+                </div>
+                <span className={`shrink-0 inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full ${STATUS_COLORS[req.status]}`}>
+                  {STATUS_LABELS[req.status]}
+                </span>
+              </div>
+              {activeTab === 'to-approve' ? (
+                <p className="mt-1.5 text-[13px] text-gray-700">
+                  <span className="font-medium">{req.employee_name}</span>
+                  <span className="text-gray-400"> · {req.employee_code}{req.employee_department ? ` · ${req.employee_department}` : ''}</span>
+                </p>
+              ) : (
+                req.title && <p className="mt-1.5 text-[13px] text-gray-600 line-clamp-2">{req.title}</p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500">
+                {req.expected_date && <span>Ngày dự kiến: <b className="font-semibold text-gray-700">{formatDate(req.expected_date)}</b></span>}
+                <span>Tạo: {formatDate(req.created_at)}</span>
+              </div>
+              <div className="mt-3 pt-3 border-t border-gray-100">{renderActions(req)}</div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Table (máy tính / tablet) */}
+      <div className="hidden md:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto w-full">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
@@ -577,75 +733,7 @@ const MyRequests: React.FC = () => {
                       {formatDate(req.created_at)}
                     </td>
                     <td className="table-cell whitespace-nowrap">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {/* Tab "Cần tôi duyệt": Duyệt + Từ chối lên đầu (ưu tiên action quan trọng) */}
-                        {activeTab === 'to-approve' && req.status === 'PENDING_MANAGER' && (
-                          <>
-                            <button
-                              onClick={() => { setApproveTarget(req); setApprovalNote(''); }}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700"
-                            >
-                              Duyệt
-                            </button>
-                            <button
-                              onClick={() => { setRejectTarget(req); setApprovalNote(''); }}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 border border-red-600 rounded hover:bg-red-700"
-                            >
-                              Từ chối
-                            </button>
-                          </>
-                        )}
-
-                        {/* Tab "Đơn của tôi" - DRAFT: Sửa + Gửi duyệt + Xoá lên đầu */}
-                        {activeTab === 'mine' && req.status === 'DRAFT' && (
-                          <>
-                            <button
-                              onClick={() => handleSubmit(req)}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-600 border border-emerald-600 rounded hover:bg-emerald-700"
-                            >
-                              Gửi duyệt
-                            </button>
-                            <button
-                              onClick={() => openEdit(req)}
-                              className="px-2.5 py-1 text-xs font-medium text-primary-700 bg-white border border-primary-300 rounded hover:bg-primary-50"
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              onClick={() => handleDelete(req)}
-                              className="px-2.5 py-1 text-xs font-medium text-red-700 bg-white border border-red-300 rounded hover:bg-red-50"
-                            >
-                              Xoá
-                            </button>
-                          </>
-                        )}
-
-                        {/* Tab "Đơn của tôi" - PENDING: nút Huỷ */}
-                        {activeTab === 'mine' && req.status === 'PENDING_MANAGER' && (
-                          <button
-                            onClick={() => handleCancel(req)}
-                            className="px-2.5 py-1 text-xs font-medium text-amber-700 bg-white border border-amber-300 rounded hover:bg-amber-50"
-                          >
-                            Huỷ đơn
-                          </button>
-                        )}
-
-                        {/* View buttons (Xem PDF + Chi tiết) — đẩy xuống cuối */}
-                        {req.request_type === 'RESIGNATION' && (
-                          <button
-                            onClick={() => setPreviewRequest(req)}
-                            className="px-2.5 py-1 text-xs font-medium text-violet-700 bg-white border border-violet-300 rounded hover:bg-violet-50"
-                          >
-                            Xem PDF
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setDetailRequest(req)}
-                          className="px-2.5 py-1 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50"
-                        >
-                          Chi tiết
-                        </button>
-                      </div>
+                      {renderActions(req)}
                     </td>
                   </tr>
                 ))
