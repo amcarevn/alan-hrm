@@ -144,14 +144,33 @@ export interface OvertimePerson {
   employee_code: string;
   full_name: string;
   department: string;
+  legal_entity: string; // mã pháp nhân hiện tại, '' = chưa có
   hours: number;
+}
+
+/** Mã BE dùng cho nhóm nhân viên chưa gán pháp nhân (lọc + key trong by_legal_entity). */
+export const NO_LEGAL_ENTITY = '__NO_LEGAL_ENTITY__';
+
+export interface OvertimeLegalEntity {
+  code: string;
+  name: string;
+  total_hours: number;
+  employee_count: number;
 }
 
 export interface OvertimeStats {
   year: number;
+  legal_entity: string | null;
+  legal_entities: OvertimeLegalEntity[]; // luôn là tổng cả năm của từng pháp nhân, không phụ thuộc bộ lọc
   total_hours: number;
   employee_count: number;
-  months: { month: number; hours: number; employee_count: number; top: OvertimePerson | null }[];
+  months: {
+    month: number;
+    hours: number;
+    employee_count: number;
+    top: OvertimePerson | null;
+    by_legal_entity: Record<string, number>;
+  }[];
   top_employees: OvertimePerson[];
 }
 
@@ -169,9 +188,11 @@ export const dashboardAPI = {
   },
 
   // Thống kê tăng ca (giờ đã duyệt, HRM + Lavian) theo năm — chỉ Admin / HCNS / BOD
-  getOvertimeStats: async (year: number): Promise<OvertimeStats> => {
+  getOvertimeStats: async (year: number, legalEntity = ''): Promise<OvertimeStats> => {
+    const params: Record<string, string | number> = { year };
+    if (legalEntity) params.legal_entity = legalEntity;
     const response: AxiosResponse<OvertimeStats> =
-      await managementApi.get('/api-hrm/dashboard/overtime-stats/', { params: { year } });
+      await managementApi.get('/api-hrm/dashboard/overtime-stats/', { params });
     return response.data;
   },
 
