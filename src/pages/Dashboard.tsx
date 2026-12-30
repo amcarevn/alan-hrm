@@ -14,6 +14,7 @@ import {
   BuildingOfficeIcon,
   LockClosedIcon,
   ShieldCheckIcon,
+  ClockIcon,
 } from '@heroicons/react/24/outline';
 import {
   PieChart,
@@ -40,6 +41,7 @@ import HRStats from '../components/HRStats';
 import { AnimatedNum } from '../components/AnimatedNum';
 import { DonutCenter } from '../components/DonutCenter';
 import { ProgressBar } from '../components/ProgressBar';
+import OvertimeStatsPanel from '../components/dashboard/OvertimeStatsPanel';
 
 interface HRMDashboardStats {
   employee_stats: {
@@ -230,12 +232,13 @@ const StatCard = ({
   );
 };
 
-type TabKey = 'overview' | 'employee' | 'asset';
+type TabKey = 'overview' | 'employee' | 'asset' | 'overtime';
 
 const TABS: { key: TabKey; label: string; icon: React.ElementType }[] = [
   { key: 'overview', label: 'Tổng quan', icon: Squares2X2Icon },
   { key: 'employee', label: 'Nhân viên', icon: UserGroupIcon },
   { key: 'asset', label: 'Tài sản', icon: ChartPieIcon },
+  { key: 'overtime', label: 'Tăng ca', icon: ClockIcon },
 ];
 
 // ─── Salary Department Analytics (BOD only) ─────────────────────────────────
@@ -867,6 +870,9 @@ const Dashboard = () => {
           </div>
         </div>
       )}
+
+      {/* ── Tab: Tăng ca ── */}
+      {activeTab === 'overtime' && <OvertimeStatsPanel />}
 
       {/* ── Tab: Nhân viên ── */}
       {activeTab === 'employee' && (
