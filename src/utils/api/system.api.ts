@@ -139,6 +139,22 @@ export const publicStatsAPI = {
   },
 };
 
+export interface OvertimePerson {
+  employee_id: number;
+  employee_code: string;
+  full_name: string;
+  department: string;
+  hours: number;
+}
+
+export interface OvertimeStats {
+  year: number;
+  total_hours: number;
+  employee_count: number;
+  months: { month: number; hours: number; employee_count: number; top: OvertimePerson | null }[];
+  top_employees: OvertimePerson[];
+}
+
 export const dashboardAPI = {
   getCTOStats: async (): Promise<any> => {
     const response: AxiosResponse<{ success: boolean; data: any }> =
@@ -149,6 +165,13 @@ export const dashboardAPI = {
   getHRMStats: async (): Promise<any> => {
     const response: AxiosResponse<any> =
       await managementApi.get('/api-hrm/dashboard/');
+    return response.data;
+  },
+
+  // Thống kê tăng ca (giờ đã duyệt, HRM + Lavian) theo năm — chỉ Admin / HCNS / BOD
+  getOvertimeStats: async (year: number): Promise<OvertimeStats> => {
+    const response: AxiosResponse<OvertimeStats> =
+      await managementApi.get('/api-hrm/dashboard/overtime-stats/', { params: { year } });
     return response.data;
   },
 
