@@ -767,6 +767,42 @@ class ApprovalService {
       throw error;
     }
   }
+
+  // Từ chối nhanh hàng loạt đơn giải trình (nút "Từ chối nhanh" ở trang Phê duyệt)
+  async bulkRejectAttendanceExplanations(ids: number[], note?: string): Promise<any> {
+    const response = await managementApi.post('/api-hrm/attendance-explanations/bulk_reject/', {
+      ids,
+      approval_note: note || 'Từ chối nhanh hàng loạt'
+    });
+    return response.data;
+  }
+
+  // Từ chối nhanh hàng loạt đơn nghỉ phép tháng (nút "Từ chối nhanh" ở trang Phê duyệt)
+  async bulkRejectMonthlyLeaveRequests(ids: number[], note?: string): Promise<any> {
+    const response = await managementApi.post('/api-hrm/monthly-leave-requests/bulk_reject/', {
+      ids,
+      approval_note: note || 'Từ chối nhanh hàng loạt'
+    });
+    return response.data;
+  }
+
+  // Từ chối nhanh hàng loạt đơn đăng ký (nút "Từ chối nhanh" ở trang Phê duyệt)
+  async bulkRejectRegistrationRequests(ids: number[], note?: string): Promise<any> {
+    const response = await managementApi.post('/api-hrm/registration-requests/bulk_reject/', {
+      ids,
+      approval_note: note || 'Từ chối nhanh hàng loạt'
+    });
+    return response.data;
+  }
+
+  // Từ chối nhanh hàng loạt đơn làm việc online (nút "Từ chối nhanh" ở trang Phê duyệt)
+  async bulkRejectOnlineWorkRequests(ids: number[], note?: string): Promise<any> {
+    const response = await managementApi.post('/api-hrm/online-work-requests/bulk_reject/', {
+      ids,
+      approval_note: note || 'Từ chối nhanh hàng loạt'
+    });
+    return response.data;
+  }
 }
 
 export const approvalService = new ApprovalService();

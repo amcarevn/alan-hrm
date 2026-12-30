@@ -9,6 +9,7 @@ import React from 'react';
  *
  *   1. Duyệt/Từ chối 1 đơn (kèm ghi chú)
  *   2. Xác nhận xoá đơn
+ *   2b. Xác nhận Từ chối nhanh hàng loạt (port từ SK)
  *   3. Thông báo lỗi
  *   4. Xác nhận duyệt hàng loạt
  *   5. Kết quả duyệt hàng loạt
@@ -30,6 +31,11 @@ interface ApprovalActionModalsProps {
   setDeleteModalOpen: (open: boolean) => void;
   confirmDelete: () => void;
   currentEmployee: any;
+  // 2b. Từ chối nhanh hàng loạt
+  bulkRejectConfirmModal: { items: any[]; name: string } | null;
+  setBulkRejectConfirmModal: (value: { items: any[]; name: string } | null) => void;
+  executeBulkReject: () => void;
+  isBulkProcessing: boolean;
   // 3. Lỗi
   errorModalOpen: boolean;
   setErrorModalOpen: (open: boolean) => void;
@@ -50,6 +56,7 @@ const ApprovalActionModals: React.FC<ApprovalActionModalsProps> = ({
   approvalNote, setApprovalNote, selectedCredit, setSelectedCredit,
   isProcessing, confirmAction,
   deleteModalOpen, setDeleteModalOpen, confirmDelete, currentEmployee,
+  bulkRejectConfirmModal, setBulkRejectConfirmModal, executeBulkReject, isBulkProcessing,
   errorModalOpen, setErrorModalOpen, errorMessage,
   bulkConfirmModal, setBulkConfirmModal, executeBulkApprove,
   bulkActionResult, setBulkActionResult,
@@ -176,6 +183,44 @@ const ApprovalActionModals: React.FC<ApprovalActionModalsProps> = ({
                 {isProcessing ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : 'Đồng ý xóa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2b. Modal Xác nhận Từ chối nhanh hàng loạt */}
+      {bulkRejectConfirmModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[100]">
+          <div className="bg-white rounded-lg shadow-lg max-w-sm w-full overflow-hidden">
+            <div className="p-6 text-center">
+              <div className="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Xác nhận từ chối nhanh?</h3>
+              <p className="text-base text-gray-500 leading-relaxed">
+                Bạn đang chuẩn bị từ chối <span className="font-bold text-gray-800">{bulkRejectConfirmModal.items.length} đơn</span> đang chờ duyệt tại <br />
+                <span className="font-bold text-gray-800">{bulkRejectConfirmModal.name}</span>.
+                <br />
+                Hành động này <span className="text-rose-600 font-bold underline">không thể hoàn tác</span>.
+              </p>
+            </div>
+            <div className="px-6 py-4 bg-gray-50 flex flex-col sm:flex-row gap-3">
+              <button
+                disabled={isBulkProcessing}
+                onClick={() => setBulkRejectConfirmModal(null)}
+                className="flex-1 w-full sm:w-auto px-4 py-2.5 bg-white border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-100 transition-all text-base order-last sm:order-first"
+              >
+                Hủy
+              </button>
+              <button
+                disabled={isBulkProcessing}
+                onClick={executeBulkReject}
+                className="flex-1 w-full sm:w-auto px-4 py-2.5 bg-rose-600 text-white font-bold rounded-lg hover:bg-rose-700 transition-all text-base flex items-center justify-center gap-2 shadow-lg shadow-rose-200/50 disabled:bg-gray-400 disabled:shadow-none"
+              >
+                {isBulkProcessing ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : 'Đồng ý từ chối'}
               </button>
             </div>
           </div>

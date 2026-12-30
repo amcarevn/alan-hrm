@@ -267,17 +267,19 @@ const Approvals: React.FC = () => {
   // States cho Duyệt hàng loạt (Bulk Action)
   const [bulkActionResult, setBulkActionResult] = useState<{ success: number; error: number; groupName: string; approvalItems: any[]; rejectionItems: any[]; blockedItems?: any[] } | null>(null);
   const [bulkConfirmModal, setBulkConfirmModal] = useState<{ items: any[]; name: string } | null>(null);
+  // Từ chối nhanh hàng loạt — modal xác nhận trước khi thực thi
+  const [bulkRejectConfirmModal, setBulkRejectConfirmModal] = useState<{ items: any[]; name: string } | null>(null);
 
   // Lock body scroll khi modal mở
   useEffect(() => {
-    const anyModalOpen = actionModalOpen || deleteModalOpen || errorModalOpen || !!bulkConfirmModal || !!bulkActionResult || showDetailModal || showWfDetailModal;
+    const anyModalOpen = actionModalOpen || deleteModalOpen || errorModalOpen || !!bulkConfirmModal || !!bulkRejectConfirmModal || !!bulkActionResult || showDetailModal || showWfDetailModal;
     if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [actionModalOpen, deleteModalOpen, errorModalOpen, bulkConfirmModal, bulkActionResult, showDetailModal, showWfDetailModal]);
+  }, [actionModalOpen, deleteModalOpen, errorModalOpen, bulkConfirmModal, bulkRejectConfirmModal, bulkActionResult, showDetailModal, showWfDetailModal]);
 
   const currentItem = selectedExplanation || selectedOnlineWorkRequest;
   const isViewingExp = currentItem?._itemType === 'EXPLANATION' || (!currentItem?._itemType && currentItem?.explanation_type && currentItem?.explanation_type !== 'LEAVE');
@@ -1465,6 +1467,68 @@ const Approvals: React.FC = () => {
     }
   };
 
+  // Từ chối nhanh hàng loạt (port từ SK) — mở modal xác nhận trước, không tự thực thi
+  // ngay vì từ chối khó hoàn tác hơn duyệt.
+  const handleBulkRejectItems = (items: any[], groupName: string) => {
+    const rejectableItems = items.filter(item => item.status === 'PENDING' && canApproveRequest(item));
+
+    if (rejectableItems.length === 0) {
+      setErrorMessage(`Không có đơn nào trong ${groupName} đủ điều kiện để bạn từ chối nhanh.`);
+      setErrorModalOpen(true);
+      return;
+    }
+
+    setBulkRejectConfirmModal({ items: rejectableItems, name: groupName });
+  };
+
+  const executeBulkReject = async () => {
+    if (!bulkRejectConfirmModal) return;
+    const { items, name: groupName } = bulkRejectConfirmModal;
+    setBulkRejectConfirmModal(null);
+
+    try {
+      setIsBulkProcessing(true);
+      const note = 'Từ chối nhanh hàng loạt';
+
+      const explanations = items.filter(i => i._itemType === 'EXPLANATION');
+      const leaveRequests = items.filter(i => i._itemType === 'LEAVE');
+      const registrations = items.filter(i => i._itemType === 'REGISTRATION' || i._itemType === 'OVERTIME');
+      const onlineWorks = items.filter(i => i._itemType === 'ONLINE_WORK');
+
+      const promises: Promise<any>[] = [];
+      if (explanations.length > 0) promises.push(approvalService.bulkRejectAttendanceExplanations(explanations.map(i => i.id), note));
+      if (leaveRequests.length > 0) promises.push(approvalService.bulkRejectMonthlyLeaveRequests(leaveRequests.map(i => i.id), note));
+      // Nghỉ không lương nhiều ngày hiển thị gộp 1 dòng → gửi đủ id từng ngày (_groupedIds).
+      if (registrations.length > 0) promises.push(approvalService.bulkRejectRegistrationRequests(registrations.flatMap(i => i._groupedIds || [i.id]), note));
+      if (onlineWorks.length > 0) promises.push(approvalService.bulkRejectOnlineWorkRequests(onlineWorks.map(i => i.id), note));
+
+      const results = await Promise.all(promises);
+      let totalSuccess = 0;
+      let totalError = 0;
+      const reasons = new Set<string>();
+      results.forEach(res => {
+        totalSuccess += (res.success_count || 0);
+        totalError += (res.error_count || 0);
+        (res.errors || []).forEach((e: any) => { if (e?.error) reasons.add(String(e.error)); });
+      });
+
+      const reasonText = reasons.size > 0 ? `\nLý do: ${Array.from(reasons).slice(0, 3).join('; ')}` : '';
+      setErrorMessage(
+        totalError > 0
+          ? `Đã từ chối ${totalSuccess} đơn tại ${groupName}. ${totalError} đơn không thể từ chối.${reasonText}`
+          : `Đã từ chối ${totalSuccess} đơn tại ${groupName}.`
+      );
+      setErrorModalOpen(true);
+      fetchAllData(true);
+    } catch (error: any) {
+      console.error(`Error bulk rejecting ${groupName}:`, error);
+      setErrorMessage(`Lỗi khi từ chối hàng loạt ${groupName}: ` + (error.response?.data?.error || error.message));
+      setErrorModalOpen(true);
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
   /**
    * @param deptKey  khoá đã kèm cấp duyệt ('L1::Phòng X') — cùng 1 phòng ban
    *                 có thể xuất hiện ở cả 2 dải, dùng chung tên phòng làm khoá
@@ -2643,10 +2707,12 @@ const Approvals: React.FC = () => {
               return (
                 <div key={deptKey} className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm mb-3">
                   {/* Department Header */}
-                  <div className={`w-full flex items-center justify-between p-3 sm:p-4 ${deptName === 'Đơn của Tôi' ? 'bg-rose-50/80 border-rose-100' : 'bg-gray-50 border-gray-200'} border-b`}>
+                  {/* Mobile: khi có nút Duyệt/Từ chối nhanh thì tên phòng chiếm trọn hàng 1,
+                      cụm nút xuống hàng 2 (căn phải) — như SK. Từ sm trở lên giữ 1 hàng. */}
+                  <div className={`w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2 p-3 sm:p-4 ${deptName === 'Đơn của Tôi' ? 'bg-rose-50/80 border-rose-100' : 'bg-gray-50 border-gray-200'} border-b`}>
                     <button
                       onClick={() => toggleDepartmentGroup(deptKey, isDeptExpanded)}
-                      className="flex items-center gap-2 sm:gap-3 text-left focus:outline-none flex-1 min-w-0"
+                      className={`flex items-center gap-2 sm:gap-3 text-left focus:outline-none flex-1 ${hasBulkApprovePermission && activeTab === 'pending' && pendingInDept > 0 ? 'min-w-full' : 'min-w-0'} sm:min-w-0`}
                     >
                       <div className={`p-1.5 sm:p-2 rounded-lg ${isDeptExpanded ? 'bg-primary-600 text-white shadow-md' : 'bg-primary-50 text-primary-600'}`}>
                         <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2671,7 +2737,7 @@ const Approvals: React.FC = () => {
                     {/* shrink-0 + nhãn rút gọn trên mobile: trước đây cụm nút
                         này chiếm hết chiều ngang, tên phòng ban bị nuốt chỉ còn
                         1 mẩu icon. */}
-                    <div className="flex items-center gap-1.5 sm:gap-4 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-4 shrink-0 ml-auto">
                       {hasBulkApprovePermission && activeTab === 'pending' && pendingInDept > 0 && (
                         <button
                           disabled={isBulkProcessing}
@@ -2685,6 +2751,22 @@ const Approvals: React.FC = () => {
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                           <span className="hidden sm:inline">Duyệt nhanh</span>
                           <span className="sm:hidden">Duyệt</span>
+                        </button>
+                      )}
+
+                      {hasBulkApprovePermission && activeTab === 'pending' && pendingInDept > 0 && (
+                        <button
+                          disabled={isBulkProcessing}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleBulkRejectItems(allItemsInDept, `phòng ${deptName}`);
+                          }}
+                          className="flex items-center gap-1.5 h-9 px-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                          title={`Từ chối nhanh tất cả đơn của phòng ${deptName}`}
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
+                          <span className="hidden sm:inline">Từ chối nhanh</span>
+                          <span className="sm:hidden">Từ chối</span>
                         </button>
                       )}
 
@@ -2714,7 +2796,7 @@ const Approvals: React.FC = () => {
                                 trái (min-w-0 + truncate + shrink-0), nếu không trên
                                 điện thoại chữ "Vị trí: ..." bị ép xuống dòng từng
                                 chữ một. Nút cũng rút gọn nhãn trên màn hẹp. */}
-                            <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-3 sm:py-4 bg-gray-50/50 border-b border-gray-100">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 sm:px-5 py-3 sm:py-4 bg-gray-50/50 border-b border-gray-100">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <div className="p-2 bg-primary-50 text-primary-600 rounded-lg shrink-0">
                                   <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
@@ -2728,19 +2810,34 @@ const Approvals: React.FC = () => {
                               </div>
 
                               {hasBulkApprovePermission && activeTab === 'pending' && pendingInPos > 0 && (
-                                <button
-                                  disabled={isBulkProcessing}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleBulkApproveItems(allItemsInPos, `vị trí ${posName}`);
-                                  }}
-                                  className="shrink-0 flex items-center gap-1.5 h-8 px-3 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-medium rounded-md border border-emerald-200 transition-colors disabled:opacity-50 whitespace-nowrap"
-                                  title={`Duyệt nhanh tất cả đơn của vị trí ${posName}`}
-                                >
-                                  <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-                                  <span className="hidden sm:inline">Duyệt nhanh {pendingInPos} đơn</span>
-                                  <span className="sm:hidden">Duyệt {pendingInPos}</span>
-                                </button>
+                                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+                                  <button
+                                    disabled={isBulkProcessing}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleBulkApproveItems(allItemsInPos, `vị trí ${posName}`);
+                                    }}
+                                    className="shrink-0 flex items-center gap-1.5 h-8 px-3 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-medium rounded-md border border-emerald-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+                                    title={`Duyệt nhanh tất cả đơn của vị trí ${posName}`}
+                                  >
+                                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                                    <span className="hidden sm:inline">Duyệt nhanh {pendingInPos} đơn</span>
+                                    <span className="sm:hidden">Duyệt {pendingInPos}</span>
+                                  </button>
+                                  <button
+                                    disabled={isBulkProcessing}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleBulkRejectItems(allItemsInPos, `vị trí ${posName}`);
+                                    }}
+                                    className="shrink-0 flex items-center gap-1.5 h-8 px-3 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-medium rounded-md border border-rose-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+                                    title={`Từ chối nhanh tất cả đơn của vị trí ${posName}`}
+                                  >
+                                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
+                                    <span className="hidden sm:inline">Từ chối nhanh</span>
+                                    <span className="sm:hidden">Từ chối</span>
+                                  </button>
+                                </div>
                               )}
                             </div>
 
@@ -3184,14 +3281,25 @@ const Approvals: React.FC = () => {
                                           - Quản lý (Manager) thông thường KHÔNG được sử dụng nút này để buộc phải xem chi tiết hoặc duyệt theo nhóm lớn hơn.
                                         */}
                                         {hasBulkApprovePermission && activeTab === 'pending' && pendingInEmp > 0 && (
-                                          <div className="p-4 flex justify-end bg-gray-50/30 border-t border-gray-50">
+                                          <div className="p-3 sm:p-4 flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3 bg-gray-50/30 border-t border-gray-50">
+                                            <button
+                                              disabled={isBulkProcessing}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleBulkRejectItems(items, `nhân viên ${empName}`);
+                                              }}
+                                              className="flex items-center justify-center gap-2 h-10 px-3 sm:px-6 bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold rounded-lg shadow-lg shadow-rose-100 transition-all uppercase tracking-normal sm:tracking-wider disabled:opacity-50"
+                                            >
+                                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
+                                              Từ chối nhanh tất cả đơn
+                                            </button>
                                             <button
                                               disabled={isBulkProcessing}
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleBulkApproveItems(items, `nhân viên ${empName}`);
                                               }}
-                                              className="flex items-center gap-2 h-10 px-6 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg shadow-lg shadow-emerald-100 transition-all uppercase tracking-wider disabled:opacity-50"
+                                              className="flex items-center justify-center gap-2 h-10 px-3 sm:px-6 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg shadow-lg shadow-emerald-100 transition-all uppercase tracking-normal sm:tracking-wider disabled:opacity-50"
                                             >
 
                                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
@@ -4191,6 +4299,10 @@ const Approvals: React.FC = () => {
         errorModalOpen={errorModalOpen}
         setErrorModalOpen={setErrorModalOpen}
         errorMessage={errorMessage}
+        bulkRejectConfirmModal={bulkRejectConfirmModal}
+        setBulkRejectConfirmModal={setBulkRejectConfirmModal}
+        executeBulkReject={executeBulkReject}
+        isBulkProcessing={isBulkProcessing}
         bulkConfirmModal={bulkConfirmModal}
         setBulkConfirmModal={setBulkConfirmModal}
         executeBulkApprove={executeBulkApprove}
