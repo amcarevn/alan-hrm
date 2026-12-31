@@ -804,6 +804,36 @@ class AttendanceService {
   }
 
   /**
+   * Admin: các loại giải trình được tạo thay nhân viên (BE quyết định danh sách).
+   */
+  async getAdminExplanationOptions(): Promise<{
+    types: Array<{ value: string; label: string }>;
+    half_day_types: string[];
+  }> {
+    const response = await managementApi.get('/api-hrm/attendance-explanations/admin_create_options/');
+    return response.data;
+  }
+
+  /**
+   * Admin tạo giải trình thay nhân viên — đơn được duyệt luôn, không tính hạn mức,
+   * không sửa giờ chấm công thật.
+   */
+  async adminCreateExplanation(payload: {
+    employee_id: number;
+    attendance_date: string; // YYYY-MM-DD
+    explanation_type: string;
+    reason: string;
+    forgot_punch_type?: 'checkin' | 'checkout' | 'both';
+    forgot_checkin_time?: string | null;
+    forgot_checkout_time?: string | null;
+    half_day_period?: 'MORNING' | 'AFTERNOON' | null;
+    target_credit?: number;
+  }): Promise<any> {
+    const response = await managementApi.post('/api-hrm/attendance-explanations/admin_create/', payload);
+    return response.data;
+  }
+
+  /**
    * Lấy danh sách giải trình chấm công
    */
   async getAttendanceExplanations(params?: {

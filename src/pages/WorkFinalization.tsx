@@ -1299,6 +1299,7 @@ const WorkFinalization: React.FC = () => {
                 month={selectedMonth - 1}
                 employeeId={selectedEmployee.id}
                 showInternalDialog={true}
+                allowAdminExplanation
               />
 
               {/* Finalization details if finalized */}
