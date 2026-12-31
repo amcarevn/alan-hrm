@@ -8,8 +8,11 @@ import {
   DocumentTextIcon,
   PencilIcon,
   CheckIcon,
+  DocumentPlusIcon,
+  TrashIcon,
 } from '@heroicons/react/24/solid';
 import { attendanceService } from '../services/attendance.service';
+import AdminExplanationForm from './AdminExplanationForm';
 import { useAuth } from '../contexts/AuthContext';
 
 // Types for attendance data
@@ -101,6 +104,8 @@ export interface AttendanceCalendarProps {
   refreshTrigger?: number;
   onDataLoaded?: (data: { calendar: any[]; summary: any }) => void;
   showInternalDialog?: boolean;
+  // Trang Chốt công: Admin được tạo / xoá giải trình thay nhân viên ngay trong hộp chi tiết ngày.
+  allowAdminExplanation?: boolean;
 }
 
 const MOBILE_VIEW_KEY = 'hrm:attendance-calendar-mobile-view';
@@ -115,6 +120,7 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
   refreshTrigger,
   onDataLoaded,
   showInternalDialog,
+  allowAdminExplanation,
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date(year, month, 1));
   const [attendanceData, setAttendanceData] = useState<AttendanceDay[]>([]);
@@ -139,6 +145,11 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState(false);
+
+  // Admin tạo giải trình thay nhân viên (chỉ khi allowAdminExplanation)
+  const [showAdminExplanation, setShowAdminExplanation] = useState(false);
+  const [adminExplMsg, setAdminExplMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [deletingExplId, setDeletingExplId] = useState<number | null>(null);
 
   // Auth context for permission check
   const { user } = useAuth();
@@ -166,6 +177,14 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
     setEditError(null);
     setEditSuccess(false);
   }, [dialogDay]);
+
+  // Đổi sang ngày khác / đóng hộp → bỏ form + thông báo tạo giải trình.
+  // (Không theo dialogDay vì dữ liệu ngày được làm mới sau khi tạo / xoá.)
+  const dialogDayKey = dialogDay ? dialogDay.date.toDateString() : null;
+  useEffect(() => {
+    setShowAdminExplanation(false);
+    setAdminExplMsg(null);
+  }, [dialogDayKey]);
 
   // Map API shift status string to AttendanceStatus
   const mapShiftStatus = (shift: any): AttendanceStatus => {
@@ -453,6 +472,12 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       });
 
       setAttendanceData(transformedData);
+      // Hộp chi tiết ngày đang mở → lấy dữ liệu mới của đúng ngày đó.
+      setDialogDay(prev => {
+        if (!prev) return prev;
+        const key = prev.date.toDateString();
+        return transformedData.find(d => d.date.toDateString() === key) || prev;
+      });
       
       // Notify parent of the data (to avoid duplicate API calls in parent)
       if (onDataLoaded) {
@@ -854,6 +879,37 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
     (user as any)?.can_edit_attendance
   );
 
+  const isAdmin = !!(
+    userRole === 'ADMIN' ||
+    (user as any)?.is_superuser ||
+    (user as any)?.is_staff ||
+    user?.is_super_admin
+  );
+  const canAdminExplain = !!(allowAdminExplanation && isAdmin && employeeId);
+
+  const handleAdminExplCreated = (message: string) => {
+    setShowAdminExplanation(false);
+    setAdminExplMsg({ ok: true, text: message });
+    fetchCalendarData();
+  };
+
+  const handleDeleteAdminExpl = async (reg: any) => {
+    if (!reg?.id || !window.confirm('Xoá giải trình do Admin tạo này? Công ngày này sẽ được tính lại.')) return;
+    setDeletingExplId(reg.id);
+    try {
+      await attendanceService.deleteAttendanceExplanation(reg.id);
+      setAdminExplMsg({ ok: true, text: 'Đã xoá giải trình.' });
+      fetchCalendarData();
+    } catch (err: any) {
+      setAdminExplMsg({
+        ok: false,
+        text: err?.response?.data?.error || err?.response?.data?.detail || err?.message || 'Không xoá được, vui lòng thử lại.',
+      });
+    } finally {
+      setDeletingExplId(null);
+    }
+  };
+
   // Handle edit attendance submission
   const handleEditAttendance = async () => {
     if (!dialogDay || !employeeId) return;
@@ -930,6 +986,16 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
               <h3 className="text-base font-bold text-gray-900">{getDayFullLabel(day.date)}</h3>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
+              {canAdminExplain && (
+                <button
+                  onClick={() => { setShowAdminExplanation(v => !v); setAdminExplMsg(null); }}
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${showAdminExplanation ? 'bg-emerald-100 text-emerald-700' : 'text-emerald-700 hover:bg-emerald-50'}`}
+                  title="Tạo giải trình cho nhân viên vào ngày này (duyệt luôn)"
+                >
+                  <DocumentPlusIcon className="h-5 w-5" />
+                  <span className="hidden sm:inline">Tạo giải trình</span>
+                </button>
+              )}
               {canEditAttendance && employeeId && (
                 <button
                   onClick={() => {
@@ -958,6 +1024,21 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
           </div>
 
           <div className="px-5 py-4 space-y-5">
+
+            {canAdminExplain && adminExplMsg && (
+              <p className={`text-xs rounded-lg px-3 py-2 flex items-center gap-1 ${adminExplMsg.ok ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+                {adminExplMsg.ok && <CheckIcon className="h-3.5 w-3.5 shrink-0" />} {adminExplMsg.text}
+              </p>
+            )}
+
+            {canAdminExplain && showAdminExplanation && (
+              <AdminExplanationForm
+                employeeId={employeeId!}
+                date={day.date}
+                onCreated={handleAdminExplCreated}
+                onCancel={() => setShowAdminExplanation(false)}
+              />
+            )}
 
             {/* Edit Attendance Form */}
             {showEditForm && canEditAttendance && employeeId && (
@@ -1133,9 +1214,29 @@ const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                             <span className="text-base">{info.icon}</span>
                             <span className="text-sm font-bold text-gray-800">{info.title}</span>
                           </div>
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusBadge.cls}`}>
-                            {statusBadge.label}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {data.admin_created && (
+                              <span
+                                className="text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-emerald-100 text-emerald-700"
+                                title={data.admin_created_by_name ? `Tạo bởi ${data.admin_created_by_name}` : undefined}
+                              >
+                                Admin tạo
+                              </span>
+                            )}
+                            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusBadge.cls}`}>
+                              {statusBadge.label}
+                            </span>
+                            {canAdminExplain && data.admin_created && type === 'EXPLANATION' && (
+                              <button
+                                onClick={() => handleDeleteAdminExpl(reg)}
+                                disabled={deletingExplId === reg.id}
+                                className="p-1 rounded-md text-red-500 hover:bg-red-50 disabled:opacity-50"
+                                title="Xoá giải trình do Admin tạo"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         {/* Detail fields */}
                         <div className="mt-2.5">
