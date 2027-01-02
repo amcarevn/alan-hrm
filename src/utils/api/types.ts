@@ -462,6 +462,8 @@ export interface Employee {
 
   // Senior Manager & Cấp bậc quản lý
   is_manager?: boolean;
+  // Chỉ có ở GET /employees/me/: được tự đổi QLTT ở trang Me không (Alan: chỉ Admin / HCNS, BE quyết định)
+  can_set_own_manager?: boolean;
   management_level?: number;
   is_senior_manager?: boolean;
 
