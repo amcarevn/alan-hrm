@@ -791,6 +791,12 @@ const Profile: React.FC = () => {
                 <p className="text-xs text-gray-400">Người quản lý</p>
               </div>
             </div>
+            {/* Nhân viên không tự đổi QLTT (Alan 2027-01-02) — chỉ Admin / HCNS, backend trả can_set_own_manager. */}
+            {!employee?.can_set_own_manager ? (
+              <p className="text-xs text-gray-500 mb-4">
+                Quản lý trực tiếp do HCNS cập nhật. Nếu thông tin chưa đúng, vui lòng liên hệ HCNS.
+              </p>
+            ) : (
             <div className="flex items-center gap-2 mb-4">
               <button
                 onClick={() => setShowManagerModal(true)}
@@ -811,6 +817,7 @@ const Profile: React.FC = () => {
                 </button>
               )}
             </div>
+            )}
 
             {manager || employee.manager_name ? (
               <div className="space-y-4">
